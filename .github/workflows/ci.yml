@@ -17,7 +17,7 @@ concurrency:
 jobs:
   macos-checks:
     name: macos-checks
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 35
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -29,22 +29,23 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
           rustup override set 1.100.1
-          rustup target add aarch64-apple-darwin
+          test "$(uname -m)" = arm64
+          rustup target add x86_64-apple-darwin
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - name: Build and check Apple Silicon target
+      - name: Cross-build and check Intel target
         run: |
-          cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
-          cargo test --locked --target aarch64-apple-darwin --no-run
-          cargo build --locked --target aarch64-apple-darwin --release
-      - name: Verify Intel and Apple Silicon app bundles
+          cargo clippy --locked --target x86_64-apple-darwin --all-targets -- -D warnings
+          cargo test --locked --target x86_64-apple-darwin --no-run
+          cargo build --locked --target x86_64-apple-darwin --release
+      - name: Verify Apple Silicon and Intel app bundles
         run: |
           SKIP_BUILD=1 ZIP_ONLY=1 scripts/package-macos.sh
           dist/'Local Dictation.app'/Contents/MacOS/local-dictation --version
-          SKIP_BUILD=1 ZIP_ONLY=1 MACOS_TARGET=aarch64-apple-darwin scripts/package-macos.sh
-          lipo -verify_arch arm64 dist/'Local Dictation.app'/Contents/MacOS/local-dictation
+          SKIP_BUILD=1 ZIP_ONLY=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
+          lipo -verify_arch x86_64 dist/'Local Dictation.app'/Contents/MacOS/local-dictation
 
   dependency-audit:
     name: dependency-audit

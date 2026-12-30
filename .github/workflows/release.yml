@@ -23,8 +23,8 @@ jobs:
       - run: cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
       - run: cargo audit
   build:
-    name: build macOS (Intel + Apple Silicon)
-    runs-on: macos-15-intel
+    name: build macOS (Apple Silicon + Intel)
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -44,16 +44,17 @@ jobs:
       - run: |
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
           rustup override set 1.100.1
-          rustup target add aarch64-apple-darwin
+          test "$(uname -m)" = arm64
+          rustup target add x86_64-apple-darwin
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - name: Cross-build Apple Silicon
+      - name: Cross-build Intel
         run: |
-          cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
-          cargo test --locked --target aarch64-apple-darwin --no-run
-          cargo build --locked --target aarch64-apple-darwin --release
+          cargo clippy --locked --target x86_64-apple-darwin --all-targets -- -D warnings
+          cargo test --locked --target x86_64-apple-darwin --no-run
+          cargo build --locked --target x86_64-apple-darwin --release
       - name: Package and optionally notarize
         shell: bash
         env:
@@ -80,7 +81,7 @@ jobs:
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
           fi
           SKIP_BUILD=1 scripts/package-macos.sh
-          SKIP_BUILD=1 MACOS_TARGET=aarch64-apple-darwin scripts/package-macos.sh
+          SKIP_BUILD=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: macos-installers

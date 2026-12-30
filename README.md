@@ -132,11 +132,11 @@ fallback and accessibility permissions.
 
 ## Releases and contribution
 
-CI runs formatting, Clippy, native Intel unit tests, Apple Silicon cross-builds
+CI runs formatting, Clippy, native Apple Silicon unit tests, Intel cross-builds
 (including compile-only tests), bundle checks and RustSec audits on
-contributions. Both architectures are packaged on one Intel macOS runner,
-avoiding a separate Apple Silicon runner queue; real Apple Silicon runtime
-testing still needs to be done on Apple Silicon hardware. A maintainer-created
+contributions. Both architectures are packaged on one Apple Silicon macOS
+runner (`macos-26`), with native ARM64 testing prioritized. The Intel tests
+are compile-checked there; execution testing on Intel hardware remains separate. A maintainer-created
 version tag triggers macOS DMG builds,
 SHA-256 checksums, and a GitHub prerelease. No credentials are exposed to
 pull-request CI. The maintainer alone controls merging and releasing.
