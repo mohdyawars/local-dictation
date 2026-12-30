@@ -20,7 +20,7 @@ tinyasr = { path = "vendor/tinyasr" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cpal = "0.16"
-tao = "0.34"
+tao = "0.37"
 tray-icon = "0.21"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
