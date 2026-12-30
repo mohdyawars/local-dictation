@@ -45,3 +45,15 @@ Dependencies are locked, RustSec audits run, action versions are pinned to commi
 SHAs, and dependency updates are proposed via Dependabot. Publish permission
 exists only in the release job, after tests and audit pass. Only the owner
 should create release tags on the protected main branch.
+
+## Platform-specific lockfile advisories
+
+Cargo.lock includes target-specific dependencies for platforms that the macOS
+application does not build. The GTK dependency chain of the cross-platform
+menu/event-loop crates currently brings in `glib` and `memoffset` for Linux;
+neither is present in the macOS dependency graph. Keep their Dependabot alerts
+open while reviewing a dependency update or removal. Do not dismiss a security
+alert merely to make the dashboard green. Check actual target dependency graphs
+with `cargo tree --locked --target aarch64-apple-darwin` and
+`cargo tree --locked --target x86_64-apple-darwin` before changing supported
+platforms.

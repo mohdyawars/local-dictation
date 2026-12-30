@@ -1,6 +1,8 @@
 # Local Dictation
 
-Private, native macOS push-to-talk dictation, powered by [TinyASR](https://github.com/dkaraush/tinyasr).
+Private, native macOS push-to-talk dictation, powered by [TinyASR](https://github.com/dkaraush/tinyasr), using [model packs hosted by TelegramMessenger on Hugging Face](https://huggingface.co/TelegramMessenger/TinyASR).
+
+An independent, open-source, offline alternative to dictation apps such as [Wispr Flow](https://wisprflow.ai/).
 Hold a Command key, speak, and release to insert speech in your focused text field.
 The engine and desktop application are written in Rust. No Python, Node.js,
 browser server, cloud account, API key, or per-minute fee.
@@ -130,10 +132,17 @@ fallback and accessibility permissions.
 
 ## Releases and contribution
 
-CI runs formatting, Clippy, unit tests, release builds and RustSec audits on
-contributions. A maintainer-created version tag triggers macOS DMG builds,
+CI runs formatting, Clippy, native Intel unit tests, Apple Silicon cross-builds
+(including compile-only tests), bundle checks and RustSec audits on
+contributions. Both architectures are packaged on one Intel macOS runner,
+avoiding a separate Apple Silicon runner queue; real Apple Silicon runtime
+testing still needs to be done on Apple Silicon hardware. A maintainer-created
+version tag triggers macOS DMG builds,
 SHA-256 checksums, and a GitHub prerelease. No credentials are exposed to
 pull-request CI. The maintainer alone controls merging and releasing.
+Routine Dependabot updates are grouped monthly (Cargo patches, compatible
+GitHub Actions minor/patch updates). Security updates remain enabled and grouped
+independently. Breaking upgrades are reviewed manually.
 
 For a smoother public install, the release workflow supports Apple Developer
 ID signing and notarization. The owner must first configure the following
@@ -152,4 +161,6 @@ Apache-2.0. The pinned [TinyASR engine](https://github.com/dkaraush/tinyasr/tree
 is vendored unmodified with its original license. TinyASR model files are
 provided by the upstream authors through Hugging Face, not redistributed here.
 See upstream terms and notices when using models. Local Dictation is an
-independent project and is not affiliated with TinyASR, Telegram, or Wispr Flow.
+independent project and is not affiliated with, sponsored by, or endorsed by
+TinyASR, Telegram, or Wispr Flow. Product names are used only to identify the
+referenced project or product.

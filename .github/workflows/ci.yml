@@ -15,14 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quality:
-    name: quality (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+  macos-checks:
+    name: macos-checks
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -31,14 +29,22 @@ jobs:
         run: |
           rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
           rustup override set 1.100.1
+          rustup target add aarch64-apple-darwin
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - name: Check distributable
+      - name: Build and check Apple Silicon target
+        run: |
+          cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
+          cargo test --locked --target aarch64-apple-darwin --no-run
+          cargo build --locked --target aarch64-apple-darwin --release
+      - name: Verify Intel and Apple Silicon app bundles
         run: |
           SKIP_BUILD=1 ZIP_ONLY=1 scripts/package-macos.sh
           dist/'Local Dictation.app'/Contents/MacOS/local-dictation --version
+          SKIP_BUILD=1 ZIP_ONLY=1 MACOS_TARGET=aarch64-apple-darwin scripts/package-macos.sh
+          lipo -verify_arch arm64 dist/'Local Dictation.app'/Contents/MacOS/local-dictation
 
   dependency-audit:
     name: dependency-audit
