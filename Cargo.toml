@@ -1,0 +1,31 @@
+[package]
+name = "local-dictation"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Private, on-device push-to-talk dictation for macOS"
+repository = "https://github.com/mohdyawars/local-dictation"
+
+[dependencies]
+anyhow = "1"
+flate2 = "1"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+ureq = "2.12"
+tinyasr = { path = "vendor/tinyasr" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cpal = "0.16"
+tao = "0.34"
+tray-icon = "0.21"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

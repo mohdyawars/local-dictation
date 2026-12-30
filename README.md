@@ -1,0 +1,155 @@
+# Local Dictation
+
+Private, native macOS push-to-talk dictation, powered by [TinyASR](https://github.com/dkaraush/tinyasr).
+Hold a Command key, speak, and release to insert speech in your focused text field.
+The engine and desktop application are written in Rust. No Python, Node.js,
+browser server, cloud account, API key, or per-minute fee.
+
+> Early access: the recognition engine and core behavior are tested, but
+> macOS permissions, clipboard behavior and the global shortcut still need
+> broader hands-on testing across applications and hardware. Do not rely on it
+> for critical workflows yet.
+
+## Install (macOS 14+)
+
+1. Open [GitHub Releases](https://github.com/mohdyawars/local-dictation/releases).
+   Choose the **arm64** DMG for Apple Silicon (M1 and newer), or **x86_64** for an Intel Mac.
+2. Open the DMG, drag **Local Dictation** to Applications, then open it.
+   The microphone icon and "Dictate" appear in the menu bar.
+3. Click the icon and choose **Download / verify selected language** (English
+   is selected by default). Alternatively, choose a language in **Language**.
+   A language pack plus shared models normally takes roughly 30–40 MiB.
+4. In the menu's **Permissions**, request Input Monitoring and open
+   Accessibility settings, then allow Local Dictation. When the microphone
+   is first opened, allow microphone access. macOS can require quitting and
+   reopening the app after changing permissions.
+5. Click a text field in any application; hold **Right Command ⌘** for a
+   moment, speak, then release. The menu bar shows Listening and Working.
+   Switch to the left Command key under **Hold to dictate** if preferred.
+
+Normal Command shortcuts are not suppressed; pressing another key cancels the
+current recording. Dictation is capped at 120 seconds. If focus changes or
+insertion is unavailable, use **Copy last dictation** and paste manually.
+Disable a conflicting dictation shortcut in other applications.
+
+**Signing status:** without the maintainer's Apple Developer ID certificate and
+notarization credentials, the release pipeline produces ad-hoc signed preview
+builds. macOS Gatekeeper may block these downloaded builds. Prefer building
+from the reviewed source until a signed/notarized build is available. Do not
+disable Gatekeeper or bypass organizational security requirements.
+
+## Language packs
+
+The in-app installer downloads and verifies the selected language model
+automatically. The bundled catalog contains 37 model packs and 94 recognition
+codes (including script/dialect variants), from English, Hindi, Urdu, French,
+German and Spanish to Japanese, Chinese, Arabic and many others. Pack language
+coverage is from the upstream catalog, not accuracy tested in every language.
+
+The command-line interface works without the menu:
+
+```sh
+# From a downloaded application:
+BIN="/Applications/Local Dictation.app/Contents/MacOS/local-dictation"
+"$BIN" languages
+"$BIN" download en
+"$BIN" download hi
+"$BIN" download ur
+"$BIN" transcribe /path/to/recording.wav en
+```
+
+To import existing files without re-downloading, use:
+
+```sh
+"$BIN" import en /path/to/tinyasr/models
+```
+
+The directory must contain the matching compressed ASR pack and shared
+`silero_vad.onnx.gz` and `tinypar.tpar.gz`. The app deliberately rejects
+different model revisions or mismatched hashes, even if the filenames match.
+For manual downloads, find the names, SHA-256, size and revision in
+[assets/models.json](assets/models.json); retrieve the exact files from the
+[upstream TinyASR model repository](https://huggingface.co/TelegramMessenger/TinyASR/tree/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models).
+
+Packs are cached in
+`~/Library/Application Support/Local Dictation Rust/models`.
+Once installed, recognition works offline. Delete that directory to remove
+packs (with the app quit); settings are stored separately. No audio is cached.
+
+## Build from source
+
+Requirements: macOS 14+, Rust 1.100.1, and Xcode command-line tools.
+The command-line WAV transcription is portable Rust; other OS GUIs are not
+implemented or tested. On supported macOS builds:
+
+```sh
+git clone https://github.com/mohdyawars/local-dictation.git
+cd local-dictation
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+rustup override set 1.100.1
+cargo test --locked
+cargo build --release --locked
+scripts/package-macos.sh
+```
+
+Open `dist/Local Dictation.app` to use the locally built app.
+Release builds from the same bundle identifier may still need permissions
+renewed if their signing identity changes.
+
+### How it works
+
+```mermaid
+flowchart LR
+  A[Hold selected Command key] --> B[Capture focused field]
+  B --> C[CoreAudio: bounded in-memory PCM]
+  C --> D[Release Command]
+  D --> E[Resample to 16 kHz mono]
+  E --> F[TinyASR: local native inference]
+  F --> G{Same focused field?}
+  G -->|Yes| H["Accessibility insert or temporary paste"]
+  G -->|No| I[Manual copy from menu]
+```
+
+Language installation is separate from recognition. Pinned gzip model files
+are checked by size and SHA-256 before use. There is no speech upload and no
+analytics. See [SECURITY.md](SECURITY.md) for limitations, including clipboard
+fallback and accessibility permissions.
+
+## Project structure
+
+| Path | Responsibility |
+| --- | --- |
+| `src/desktop.rs` | Native menu, settings, permission flow and recording lifecycle |
+| `src/platform.rs` | macOS shortcut and accessibility FFI |
+| `src/audio.rs` | Microphone capture, WAV input, mono conversion, resampling |
+| `src/models.rs` | Model verification, installation and TinyASR inference |
+| `assets/models.json` | Fixed upstream model catalog |
+| `vendor/tinyasr/` | Pinned upstream Apache-2.0 Rust engine |
+| `scripts/package-macos.sh` | App bundle and DMG packaging |
+| `.github/workflows/` | CI, security audit and release automation |
+
+## Releases and contribution
+
+CI runs formatting, Clippy, unit tests, release builds and RustSec audits on
+contributions. A maintainer-created version tag triggers macOS DMG builds,
+SHA-256 checksums, and a GitHub prerelease. No credentials are exposed to
+pull-request CI. The maintainer alone controls merging and releasing.
+
+For a smoother public install, the release workflow supports Apple Developer
+ID signing and notarization. The owner must first configure the following
+repository Actions secrets: `APPLE_CERT_BASE64` (Developer ID Application
+PKCS#12), `APPLE_CERT_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`,
+`APPLE_APP_PASSWORD` (app-specific password), and `APPLE_TEAM_ID`.
+All or none must be configured. Only tagged release packaging reads them.
+After a signed and notarized release, a Homebrew cask is a sensible next step.
+
+Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) and
+[SECURITY.md](SECURITY.md).
+
+## License and acknowledgments
+
+Apache-2.0. The pinned [TinyASR engine](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84)
+is vendored unmodified with its original license. TinyASR model files are
+provided by the upstream authors through Hugging Face, not redistributed here.
+See upstream terms and notices when using models. Local Dictation is an
+independent project and is not affiliated with TinyASR, Telegram, or Wispr Flow.

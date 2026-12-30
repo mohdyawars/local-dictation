@@ -1,0 +1,47 @@
+# Security policy
+
+## Reporting vulnerabilities
+Use the repository's **Security → Report a vulnerability** page:
+https://github.com/mohdyawars/local-dictation/security/advisories/new
+
+Please report privately with the affected version, a reproducible description,
+impact and proposed mitigations if available. Do not include sensitive
+recordings, transcripts, clipboard data, tokens or other personal information.
+
+The current early-access release receives fixes as the maintainer has capacity.
+There is no guarantee of a response time. Avoid using untested builds in
+sensitive environments.
+
+## Design and trust boundary
+
+- Speech inference is performed on-device; model download is the only intended
+  runtime network feature. No cloud transcription or telemetry.
+- The listen-only event tap receives modifier transitions and an "other key"
+  cancellation signal; it does not retain ordinary key codes or text.
+- Microphone samples are kept in bounded process memory for at most 120 seconds;
+  the app does not save recordings/transcripts to disk.
+- The most recent transcript is held in memory for manual recovery. A clipboard
+  fallback temporarily copies it to the system pasteboard; clipboard managers
+  and system features may observe it. Clipboard restoration is best effort.
+- Auto-insertion requires the original focused accessibility element and PID.
+  The app never activates a different application to paste.
+- Model files are downloaded over HTTPS only from an embedded, versioned
+  catalog. Includes exact sizes and SHA-256 checks. Invalid, oversized or
+  decompression-limit-exceeding files are rejected; completed downloads are
+  moved atomically into the private local data directory. There are no
+  downloaded scripts, plugins or executables.
+- Model parsing relies on the pinned vendored TinyASR engine. A model hash
+  proves consistency with a reviewed catalog, not absence of vulnerabilities.
+- macOS microphone, accessibility and input-monitoring permissions require
+  explicit consent; these are broad permissions. Revoke them when not needed.
+- Release checksums detect corruption; authenticity requires a trusted,
+  Developer ID-signed and notarized release. Ad-hoc builds are for early testing,
+  not a substitute for verified distribution.
+
+## Build and release security
+
+CI has read-only permissions and runs on pull requests without signing secrets.
+Dependencies are locked, RustSec audits run, action versions are pinned to commit
+SHAs, and dependency updates are proposed via Dependabot. Publish permission
+exists only in the release job, after tests and audit pass. Only the owner
+should create release tags on the protected main branch.
