@@ -41,11 +41,17 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ci-rust-macos26-sdk14-${{ runner.os }}-${{ runner.arch }}-1.100.1-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**/Cargo.toml') }}
+          key: ci-rust-macos26-sdk14-${{ runner.os }}-${{ runner.arch }}-1.100.1-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**/Cargo.toml', 'crates/**/Cargo.toml') }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
+      - name: Adaptive ASR library checks (Apple Silicon)
+        run: |
+          cargo fmt -p asr-adaptive --check
+          cargo clippy --locked -p asr-adaptive --all-targets -- -D warnings
+          cargo test --locked -p asr-adaptive
+          cargo test --locked -p asr-adaptive --no-default-features
       - name: Cross-build and check Intel target
         run: |
           cargo clippy --locked --target x86_64-apple-darwin --all-targets -- -D warnings
