@@ -6,7 +6,7 @@ The order matters more than the version numbers. Move to the next stage only whe
 
 | Stage | Theme                              | Status               |
 | ----- | ---------------------------------- | -------------------- |
-| v0.2  | Accurate, fast, safe dictation     | Planned in `PLAN.md` |
+| v0.2  | Accurate, fast, safe dictation     | Planned in `docs/v0.2.md` |
 | v0.3  | Easy to install and trust          | Next                 |
 | v0.4  | Comfortable for daily use          | Next                 |
 | v0.5  | "Do a job" with an LLM             | Next                 |
