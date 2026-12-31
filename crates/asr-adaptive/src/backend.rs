@@ -15,6 +15,16 @@ impl TinyAsr {
         models.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
         Ok(Self { models })
     }
+
+    /// Optionally enable TinyPar with trusted, verified, decompressed model bytes.
+    /// Without this step the paragraph splitter is disabled.
+    pub fn with_paragraph_model(mut self, para: &[u8]) -> Result<Self> {
+        ensure!(!para.is_empty(), "Empty paragraph model");
+        self.models
+            .set_para(Some(para))
+            .map_err(anyhow::Error::msg)?;
+        Ok(self)
+    }
 }
 
 impl Recognizer for TinyAsr {

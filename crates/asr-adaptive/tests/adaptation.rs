@@ -108,3 +108,55 @@ fn undefined_rates_and_corpus_aggregation_are_explicit() {
     assert_eq!(m.word_error_rate(), Some(0.5));
     assert_eq!(m.term_recall(), Some(1.0));
 }
+
+#[test]
+fn unicode_punctuation_does_not_count_as_word_or_term_errors() {
+    let m = evaluate("मुझे डॉक्सचैट खोलो।", "मुझे डॉक्सचैट खोलो", &["खोलो"]);
+    assert_eq!(
+        (
+            m.word_errors,
+            m.expected_terms,
+            m.matched_terms,
+            m.extra_terms
+        ),
+        (0, 1, 1, 0)
+    );
+    let m = evaluate("“CAFÉ” 「東京」。", "café 東京", &["CAFÉ", "東京"]);
+    assert_eq!((m.word_errors, m.matched_terms), (0, 2));
+    assert_eq!(evaluate("कला", "कल", &[]).word_errors, 1);
+}
+
+#[test]
+fn tied_terms_preserve_registration_order() {
+    let mut v = Vocabulary::new();
+    v.add("Zebra").unwrap();
+    v.add("Alpha").unwrap();
+    v.add("zebra").unwrap();
+    assert_eq!(v.plan(1, 1.3).unwrap().phrases(), ["Zebra"]);
+}
+
+#[test]
+fn personal_terms_outrank_pack_terms_even_at_context_limit() {
+    let mut v = Vocabulary::new();
+    for i in 0..32 {
+        v.add_pack_phrase(&format!("Pack {i}")).unwrap();
+    }
+    v.record_feedback("Pack 0", true).unwrap();
+    v.add("Zain").unwrap();
+    v.add("Pack 1").unwrap();
+    let plan = v.plan(32, 1.3).unwrap();
+    assert_eq!(plan.phrases().len(), 32);
+    assert_eq!(&plan.phrases()[..3], ["Zain", "Pack 1", "Pack 0"]);
+    assert!(!plan.phrases().contains(&"Pack 31".to_owned()));
+}
+
+#[test]
+fn feedback_and_registration_use_same_normalized_key() {
+    let mut v = Vocabulary::new();
+    v.add("Café au lait").unwrap();
+    assert!(v.contains("CAFÉ  au\u{2003}lait").unwrap());
+    assert!(!v.contains("unknown").unwrap());
+    assert!(v.contains("Café\nau lait").is_err());
+    v.record_feedback("CAFÉ  au\u{2003}lait", false).unwrap();
+    assert!(v.plan(32, 1.3).unwrap().phrases().is_empty());
+}

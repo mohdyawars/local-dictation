@@ -1,6 +1,8 @@
 //! Local, opt-in benchmark. Dataset and model paths are supplied by the caller.
 use anyhow::{Context, Result, bail, ensure};
-use asr_adaptive::{Metrics, Recognizer, Vocabulary, backend::TinyAsr, evaluate};
+use asr_adaptive::{
+    Metrics, Recognizer, TermMetrics, Vocabulary, backend::TinyAsr, evaluate, evaluate_terms,
+};
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -40,6 +42,7 @@ struct Case {
 #[derive(Serialize, Default)]
 struct Report {
     metrics: Metrics,
+    offered_terms: Option<TermMetrics>,
     inference_ms: f64,
     audio_seconds: f64,
 }
@@ -49,6 +52,12 @@ impl Report {
             "metrics": self.metrics,
             "word_error_rate": self.metrics.word_error_rate(),
             "term_recall": self.metrics.term_recall(),
+            "offered_terms": self.offered_terms.as_ref().map(|t| serde_json::json!({
+                "expected_terms": t.expected_terms,
+                "matched_terms": t.matched_terms,
+                "extra_terms": t.extra_terms,
+                "term_recall": t.term_recall(),
+            })),
             "inference_ms": self.inference_ms,
             "audio_seconds": self.audio_seconds,
             "real_time_factor": (self.audio_seconds > 0.0).then(|| self.inference_ms / (1000.0 * self.audio_seconds)),
@@ -59,6 +68,7 @@ impl Report {
         reference: &str,
         hypothesis: &str,
         terms: &[&str],
+        offered: Option<&[&str]>,
         elapsed_ms: f64,
         seconds: f64,
     ) -> Result<()> {
@@ -68,6 +78,11 @@ impl Report {
         );
         self.metrics
             .accumulate(&evaluate(reference, hypothesis, terms));
+        if let Some(offered) = offered {
+            self.offered_terms
+                .get_or_insert_with(TermMetrics::default)
+                .accumulate(&evaluate_terms(reference, hypothesis, offered));
+        }
         self.inference_ms += elapsed_ms;
         self.audio_seconds += seconds;
         Ok(())
@@ -106,9 +121,9 @@ fn vocabulary(ds: &Dataset) -> Result<Vocabulary> {
     }
     for feedback in &ds.feedback {
         ensure!(
-            ds.vocabulary
-                .iter()
-                .any(|t| t.eq_ignore_ascii_case(&feedback.phrase)),
+            vocabulary
+                .contains(&feedback.phrase)
+                .map_err(anyhow::Error::msg)?,
             "Feedback must refer to a registered vocabulary phrase"
         );
         vocabulary
@@ -130,7 +145,7 @@ fn score(path: &Path) -> Result<serde_json::Value> {
             "Score mode expects supplied hypotheses, not audio"
         );
         let hypothesis = c.hypothesis.as_deref().context("Missing hypothesis")?;
-        report.add(&c.reference, hypothesis, &terms, 0.0, 0.0)?;
+        report.add(&c.reference, hypothesis, &terms, None, 0.0, 0.0)?;
     }
     Ok(report.json())
 }
@@ -176,7 +191,7 @@ fn verified_unpack(root: &Path, asset: &Asset) -> Result<Vec<u8>> {
     Ok(decoded)
 }
 
-fn load_model(root: &Path, language: &str) -> Result<TinyAsr> {
+fn load_model(root: &Path, language: &str, paragraphs: bool) -> Result<TinyAsr> {
     let catalog: Catalog = serde_json::from_str(MODEL_MANIFEST)?;
     let pack = catalog
         .packs
@@ -188,10 +203,20 @@ fn load_model(root: &Path, language: &str) -> Result<TinyAsr> {
         .iter()
         .find(|a| a.file == "silero_vad.onnx.gz")
         .context("Missing VAD manifest")?;
-    TinyAsr::from_bytes(
+    let model = TinyAsr::from_bytes(
         &verified_unpack(root, &pack.asset)?,
         &verified_unpack(root, vad)?,
-    )
+    )?;
+    if paragraphs {
+        let para = catalog
+            .shared
+            .iter()
+            .find(|a| a.file == "tinypar.tpar.gz")
+            .context("Missing paragraph model manifest")?;
+        model.with_paragraph_model(&verified_unpack(root, para)?)
+    } else {
+        Ok(model)
+    }
 }
 
 fn read_wav(path: &Path) -> Result<Vec<f32>> {
@@ -221,13 +246,15 @@ fn benchmark(
     language: &str,
     path: &Path,
     bias_score: f32,
+    paragraphs: bool,
 ) -> Result<serde_json::Value> {
     let ds = read_dataset(path)?;
     let plan = vocabulary(&ds)?
         .plan(32, bias_score)
         .map_err(anyhow::Error::msg)?;
     let terms: Vec<_> = ds.vocabulary.iter().map(String::as_str).collect();
-    let model = load_model(models, language)?;
+    let offered: Vec<_> = plan.phrases().iter().map(String::as_str).collect();
+    let model = load_model(models, language, paragraphs)?;
     let mut baseline = Report::default();
     let mut adapted = Report::default();
     for (i, c) in ds.cases.iter().enumerate() {
@@ -248,29 +275,44 @@ fn benchmark(
             let text = model.transcribe(&pcm, language, biased.then_some(&plan))?;
             let ms = start.elapsed().as_secs_f64() * 1000.0;
             let report = if biased { &mut adapted } else { &mut baseline };
-            report.add(&c.reference, &text, &terms, ms, seconds)?;
+            report.add(&c.reference, &text, &terms, Some(&offered), ms, seconds)?;
         }
     }
     Ok(serde_json::json!({
         "cases": ds.cases.len(), "language": language,
         "selected_phrase_count": plan.phrases().len(), "bias_score": plan.score(),
+        "paragraphs": paragraphs,
         "baseline": baseline.json(), "adapted": adapted.json(),
     }))
+}
+
+fn benchmark_options(options: &[String]) -> Result<(f32, bool)> {
+    match options {
+        [] => Ok((1.3, false)),
+        [flag] if flag == "--paragraphs" => Ok((1.3, true)),
+        [score] => Ok((score.parse()?, false)),
+        [score, flag] if flag == "--paragraphs" => Ok((score.parse()?, true)),
+        _ => bail!("Invalid benchmark options; use --help"),
+    }
 }
 
 fn run() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let report = match args.as_slice() {
         [command, path] if command == "score" => score(Path::new(path))?,
-        [command, models, lang, path] if command == "benchmark" => {
-            benchmark(Path::new(models), lang, Path::new(path), 1.3)?
-        }
-        [command, models, lang, path, value] if command == "benchmark" => {
-            benchmark(Path::new(models), lang, Path::new(path), value.parse()?)?
+        [command, models, lang, path, options @ ..] if command == "benchmark" => {
+            let (bias_score, paragraphs) = benchmark_options(options)?;
+            benchmark(
+                Path::new(models),
+                lang,
+                Path::new(path),
+                bias_score,
+                paragraphs,
+            )?
         }
         [arg] if arg == "--help" || arg == "-h" => {
             println!(
-                "asr-bench score DATASET.json\nasr-bench benchmark VERIFIED_MODEL_DIR LANG DATASET.json [BIAS_SCORE]"
+                "asr-bench score DATASET.json\nasr-bench benchmark VERIFIED_MODEL_DIR LANG DATASET.json [BIAS_SCORE] [--paragraphs]"
             );
             return Ok(());
         }
@@ -283,5 +325,78 @@ fn main() {
     if let Err(e) = run() {
         eprintln!("asr-bench: {e:#}");
         std::process::exit(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_selected_subset_separately_from_full_vocabulary() {
+        let mut report = Report::default();
+        let terms = ["Celery", "PostgreSQL"];
+        report
+            .add(
+                "Celery PostgreSQL",
+                "Celery",
+                &terms,
+                Some(&["Celery"]),
+                1.0,
+                1.0,
+            )
+            .unwrap();
+        report
+            .add(
+                "ordinary speech",
+                "Celery",
+                &terms,
+                Some(&["Celery"]),
+                1.0,
+                1.0,
+            )
+            .unwrap();
+        let json = report.json();
+        assert_eq!(json["term_recall"], 0.5);
+        assert_eq!(json["offered_terms"]["term_recall"], 1.0);
+        assert_eq!(json["offered_terms"]["expected_terms"], 1);
+        assert_eq!(json["offered_terms"]["extra_terms"], 1);
+        assert!(Report::default().json()["offered_terms"].is_null());
+    }
+
+    #[test]
+    fn feedback_accepts_normalized_registered_phrase_only() {
+        let mut ds = Dataset {
+            vocabulary: vec!["Café au lait".to_owned()],
+            feedback: vec![Feedback {
+                phrase: "CAFÉ  au lait".to_owned(),
+                wanted: false,
+            }],
+            cases: vec![],
+        };
+        assert!(
+            vocabulary(&ds)
+                .unwrap()
+                .plan(32, 1.3)
+                .unwrap()
+                .phrases()
+                .is_empty()
+        );
+        ds.feedback[0].phrase = "Unknown".to_owned();
+        assert!(vocabulary(&ds).is_err());
+    }
+
+    #[test]
+    fn paragraph_mode_is_explicit_and_optional() {
+        assert_eq!(benchmark_options(&[]).unwrap(), (1.3, false));
+        assert_eq!(
+            benchmark_options(&["--paragraphs".into()]).unwrap(),
+            (1.3, true)
+        );
+        assert_eq!(
+            benchmark_options(&["0.8".into(), "--paragraphs".into()]).unwrap(),
+            (0.8, true)
+        );
+        assert!(benchmark_options(&["--unknown".into()]).is_err());
     }
 }

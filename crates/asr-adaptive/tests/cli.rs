@@ -22,6 +22,7 @@ fn score_fixture_reports_counts_without_loading_models() {
     assert_eq!(report["metrics"]["matched_terms"], 0);
     assert_eq!(report["metrics"]["extra_terms"], 1);
     assert_eq!(report["word_error_rate"], 0.25);
+    assert!(report["offered_terms"].is_null());
 }
 
 #[test]

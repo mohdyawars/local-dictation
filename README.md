@@ -18,7 +18,8 @@ browser server, cloud account, API key, or per-minute fee.
 context vocabulary selection, explicit correction feedback, and reproducible
 baseline-versus-biased evaluation. It currently uses TinyASR as its first
 backend. It does **not** change the installed app's dictation behavior or
-claim measured recognition improvements yet.
+claim measured recognition improvements yet. The crate has its own Cargo
+version and lockfile; desktop releases do not bump it.
 
 Contributions are welcome: especially consented, redistributable test
 utterances, domain terminology, and carefully measured error cases.

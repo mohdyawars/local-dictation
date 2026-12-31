@@ -25,3 +25,6 @@ sha2 = { version = "0.10", optional = true }
 name = "asr-bench"
 path = "src/bench.rs"
 required-features = ["tinyasr-backend"]
+
+[workspace]
+resolver = "3"

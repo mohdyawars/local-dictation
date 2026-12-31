@@ -29,9 +29,3 @@ objc2-foundation = "0.3"
 [profile.release]
 lto = "thin"
 codegen-units = 1
-
-[workspace]
-members = ["crates/asr-adaptive"]
-default-members = ["."]
-exclude = ["vendor/tinyasr"]
-resolver = "3"

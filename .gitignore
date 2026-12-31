@@ -19,3 +19,5 @@
 .env
 .env.*
 .DS_Store
+
+/crates/asr-adaptive/target/
