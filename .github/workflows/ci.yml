@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +31,17 @@ jobs:
           rustup override set 1.100.1
           test "$(uname -m)" = arm64
           rustup target add x86_64-apple-darwin
+      # Only non-secret dependencies and compilation outputs are cached.
+      # The release workflow never restores these caches.
+      - name: Cache Cargo dependencies and build output
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ci-rust-macos26-sdk14-${{ runner.os }}-${{ runner.arch }}-1.100.1-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**/Cargo.toml') }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
@@ -40,12 +51,13 @@ jobs:
           cargo clippy --locked --target x86_64-apple-darwin --all-targets -- -D warnings
           cargo test --locked --target x86_64-apple-darwin --no-run
           cargo build --locked --target x86_64-apple-darwin --release
-      - name: Verify Apple Silicon and Intel app bundles
+      - name: Package and smoke-test both unsigned disk images
         run: |
-          SKIP_BUILD=1 ZIP_ONLY=1 scripts/package-macos.sh
-          dist/'Local Dictation.app'/Contents/MacOS/local-dictation --version
-          SKIP_BUILD=1 ZIP_ONLY=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
-          lipo 'dist/Local Dictation.app/Contents/MacOS/local-dictation' -verify_arch x86_64
+          SKIP_BUILD=1 scripts/package-macos.sh
+          SKIP_BUILD=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
+          scripts/verify-macos-dmg.sh arm64
+          scripts/verify-macos-dmg.sh x86_64
+          (cd dist && shasum -a 256 -c ./*.sha256)
 
   dependency-audit:
     name: dependency-audit
@@ -58,3 +70,35 @@ jobs:
       - run: rustup toolchain install 1.100.1 --profile minimal
       - run: cargo +1.100.1 install cargo-audit --version 0.23.0 --locked
       - run: cargo audit
+
+  workflow-checks:
+    name: workflow-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install pinned actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+      - name: Validate workflows and shell scripts
+        run: |
+          "$(go env GOPATH)/bin/actionlint" -shellcheck= -pyflakes=
+          for script in scripts/*.sh; do bash -n "$script"; done
+      - name: Verify version consistency
+        run: python3 scripts/check-release-version.py
+
+  dependency-review:
+    name: dependency-review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
+        with:
+          fail-on-severity: moderate
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 120

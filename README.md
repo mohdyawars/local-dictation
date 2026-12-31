@@ -133,13 +133,15 @@ fallback and accessibility permissions.
 ## Releases and contribution
 
 CI runs formatting, Clippy, native Apple Silicon unit tests, Intel cross-builds
-(including compile-only tests), bundle checks and RustSec audits on
-contributions. Both architectures are packaged on one Apple Silicon macOS
+(including compile-only tests), bundle checks, workflow validation, dependency review, RustSec audits and
+CodeQL scanning of Rust and GitHub Actions on contributions. Both architectures are packaged on one Apple Silicon macOS
 runner (`macos-26`), with native ARM64 testing prioritized. The Intel tests
 are compile-checked there; execution testing on Intel hardware remains separate. A maintainer-created
 version tag triggers macOS DMG builds,
-SHA-256 checksums, and a GitHub prerelease. No credentials are exposed to
-pull-request CI. The maintainer alone controls merging and releasing.
+SHA-256 checksums, verified disk-image contents, build provenance attestations
+and a GitHub prerelease. No signing credentials are exposed to pull-request CI.
+The maintainer alone controls merging and releasing. Changes to version numbers
+and changelogs are prepared by Release Please; see [Release process](#release-process).
 Routine Dependabot updates are grouped monthly (Cargo patches, compatible
 GitHub Actions minor/patch updates). Security updates remain enabled and grouped
 independently. Breaking upgrades are reviewed manually.
@@ -154,6 +156,39 @@ After a signed and notarized release, a Homebrew cask is a sensible next step.
 
 Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SECURITY.md](SECURITY.md).
+
+### Release process
+
+We use conventional squash-merge titles (e.g. `feat: add a dictionary`,
+`fix: restore focus`, `chore: update CI`). Do not bump versions in ordinary
+contribution PRs. Release Please prepares a release PR updating Cargo.toml,
+Cargo.lock, the release manifest and [CHANGELOG.md](CHANGELOG.md). The owner
+reviews CI and squash-merges the release PR. If its CI is waiting for approval,
+approve the Actions run in GitHub first.
+
+The owner then creates an immutable tag on the reviewed commit on main.
+This deliberate approval gate avoids storing a personal GitHub token or
+allowing bots to create release tags. The release workflow builds and
+publishes both DMGs after validation. For the already prepared first version,
+0.1.1, run the following **after** merging the automation PR and checking CI:
+
+```sh
+git fetch origin main --tags
+git switch main
+git pull --ff-only origin main
+version="$(python3 scripts/check-release-version.py)"
+git tag -a "v$version" -m "Release v$version"
+git push origin "refs/tags/v$version"
+```
+
+Do not move or reuse a release tag. Release Please waits for the current
+version's owner-created tag before proposing the next release; it runs on
+subsequent main pushes and can be dispatched manually from **Actions →
+Prepare release**. The release workflow creates a prerelease automatically;
+do not create an empty release manually. Verify downloaded artifacts using
+their SHA-256 checksums and, with GitHub CLI,
+`gh attestation verify <installer.dmg> --repo mohdyawars/local-dictation`.
+Provenance complements, but does not replace, Developer ID signing and notarization.
 
 ## License and acknowledgments
 

@@ -25,7 +25,11 @@ jobs:
   build:
     name: build macOS (Apple Silicon + Intel)
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
@@ -38,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          version="$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' Cargo.toml | head -1)"
+          version="$(python3 scripts/check-release-version.py)"
           [[ "$GITHUB_REF_NAME" == "v$version" ]]
           git merge-base --is-ancestor HEAD origin/main
       - run: |
@@ -82,6 +86,15 @@ jobs:
           fi
           SKIP_BUILD=1 scripts/package-macos.sh
           SKIP_BUILD=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
+      - name: Smoke-test both final disk images
+        run: |
+          scripts/verify-macos-dmg.sh arm64
+          scripts/verify-macos-dmg.sh x86_64
+          (cd dist && shasum -a 256 -c ./*.sha256)
+      - name: Attest installer provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: 'dist/*.dmg'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: macos-installers
@@ -107,7 +120,13 @@ jobs:
         run: |
           cd release
           sha256sum --check ./*.sha256
-          test "$(find . -name '*.dmg' | wc -l)" -eq 2
+          version="${GITHUB_REF_NAME#v}"
+          for arch in arm64 x86_64; do
+            test -f "Local-Dictation-$version-macos-$arch.dmg"
+            test -f "Local-Dictation-$version-macos-$arch.dmg.sha256"
+          done
+          test "$(find . -maxdepth 1 -name '*.dmg' | wc -l)" -eq 2
+          test "$(find . -maxdepth 1 -name '*.sha256' | wc -l)" -eq 2
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ github.token }}
