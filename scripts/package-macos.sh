@@ -4,14 +4,33 @@ cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo 'macOS required' >&2; exit 1; }
 version="$(sed -nE 's/^version = "([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' Cargo.toml | head -1)"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-arch="$(uname -m)"
+# A macOS host can package either architecture; use the native target by default.
+case "${MACOS_TARGET:-}" in
+  aarch64-apple-darwin) arch=arm64 ;;
+  x86_64-apple-darwin) arch=x86_64 ;;
+  "") arch="$(uname -m)" ;;
+  *) echo "Unsupported MACOS_TARGET: $MACOS_TARGET" >&2; exit 1 ;;
+esac
 [[ "$arch" == arm64 || "$arch" == x86_64 ]]
-if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
-  cargo build --release --locked
+target_args=()
+binary="target/release/local-dictation"
+if [[ -n "${MACOS_TARGET:-}" ]]; then
+  target_args=(--target "$MACOS_TARGET")
+  binary="target/$MACOS_TARGET/release/local-dictation"
 fi
+if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
+  if [[ -n "${MACOS_TARGET:-}" ]]; then
+    cargo build --release --locked "${target_args[@]}"
+  else
+    cargo build --release --locked
+  fi
+fi
+# Fail rather than accidentally publish the native executable as the other architecture.
+# Xcode lipo requires the input file before -verify_arch and its architecture list.
+lipo "$binary" -verify_arch "$arch"
 app="dist/Local Dictation.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/local-dictation "$app/Contents/MacOS/"
+cp "$binary" "$app/Contents/MacOS/local-dictation"
 cp assets/Info.plist "$app/Contents/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
