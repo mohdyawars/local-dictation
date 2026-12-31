@@ -11,7 +11,7 @@ Use invented sentences only. Do not paste transcripts of real speech into this f
 Run these from the repository folder. `make` lists all the commands. `make install` builds whatever branch is
 checked out, so switch to the branch you want to test first.
 
-Step-by-step instructions for each test: [safe recordings](safe-recordings-test-plan.md).
+Step-by-step instructions for each test: [safe recordings](safe-recordings-test-plan.md), [faster dictation](faster-dictation-test-plan.md).
 
 - [x] **Step 1.** `make reset-permissions install run` (clear old permissions, build, install, open with timing)
 - [x] **Step 2.** Enable Input Monitoring: in the app menu, **Permissions → Request Input Monitoring**, then switch
@@ -19,7 +19,7 @@ Step-by-step instructions for each test: [safe recordings](safe-recordings-test-
 - [x] **Step 3.** Enable Accessibility: **System Settings → Privacy & Security → Accessibility**, switch Local
   Dictation on. If it is not listed, click **+** and add it from Applications.
 - [x] **Step 4.** `make restart` so the permissions apply
-- [x] **Step 5.** `make log` in another terminal. It shows timings only with #15; before that it stays empty.
+- [x] **Step 5.** `make log` in another terminal, and leave it running
 - [x] **Step 6.** Click in TextEdit, hold Right ⌘, speak and release. Allow the microphone if asked. The text
   appears and the menu status reads **Dictated**.
 
@@ -57,6 +57,15 @@ When you finish testing: `make quit`
 - [x] **6c.** Dictate into Slack.
 - [x] **7. Clipboard.** Copy the word `banana`, dictate into Slack, then press ⌘V. Pass: `banana` pastes.
 
+## Phase 2: faster dictation (PR #15)
+
+- [x] **8. Warm model.** Dictate twice within a minute. Pass: the second adds a `recognition` line and no
+  `model load`.
+- [x] **9. Idle unload.** Note the memory in Activity Monitor, then leave the dictation key alone for 6 minutes.
+  Pass: memory drops, and the next dictation logs `model load` again.
+- [x] **10. Pack switch.** Pick a language on another pack, wait for the download, switch back to `en` and dictate.
+  Pass: `model load` appears again.
+
 ## Known issues (also on upstream `main`)
 
 - The app uses close to a full CPU core while running. Check with `make status`, and `make quit` when you finish.
@@ -68,3 +77,4 @@ When you finish testing: `make quit`
   itself, so it probably did not detect the disconnect.
 - Tests 6c and 7: web-based fields such as Slack need #16. Without it they never start listening, or the text is
   not inserted.
+- Test 9: measured with `footprint`, 12 MB after about 12 idle minutes and 65 MB after reloading.
