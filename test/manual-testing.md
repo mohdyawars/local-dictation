@@ -1,0 +1,70 @@
+# Manual testing
+
+Checks that need a real Mac, how they were run and what the results were. Tick a box by changing `[ ]` to `[x]`.
+
+Last run: 2026-12-31 and 2027-01-01 on a MacBook Air M1, macOS 26.5.2, using one build containing #14, #15 and #16.
+
+Use invented sentences only. Do not paste transcripts of real speech into this file.
+
+## Setup
+
+Run these from the repository folder. `make` lists all the commands. `make install` builds whatever branch is
+checked out, so switch to the branch you want to test first.
+
+Step-by-step instructions for each test: [safe recordings](safe-recordings-test-plan.md).
+
+- [x] **Step 1.** `make reset-permissions install run` (clear old permissions, build, install, open with timing)
+- [x] **Step 2.** Enable Input Monitoring: in the app menu, **Permissions → Request Input Monitoring**, then switch
+  Local Dictation on. Or go to System Settings → Privacy & Security → Input Monitoring (`make settings`).
+- [x] **Step 3.** Enable Accessibility: **System Settings → Privacy & Security → Accessibility**, switch Local
+  Dictation on. If it is not listed, click **+** and add it from Applications.
+- [x] **Step 4.** `make restart` so the permissions apply
+- [x] **Step 5.** `make log` in another terminal. It shows timings only with #15; before that it stays empty.
+- [x] **Step 6.** Click in TextEdit, hold Right ⌘, speak and release. Allow the microphone if asked. The text
+  appears and the menu status reads **Dictated**.
+
+When you finish testing: `make quit`
+
+## Commands
+
+| Task | Command | It runs |
+| --- | --- | --- |
+| Build | `make build` | `./scripts/package-macos.sh` |
+| Install (builds and quits first) | `make install` | `rm -rf "/Applications/Local Dictation.app"`, then `ditto "dist/Local Dictation.app" "/Applications/Local Dictation.app"` |
+| Open with timing | `make run` | `open -n --env LOCAL_DICTATION_TIMING=1 --stderr "$PWD/dist/timing.log" "/Applications/Local Dictation.app"` |
+| Quit | `make quit` | `pkill -f` on the app |
+| Quit and reopen | `make restart` | `make quit`, then `make run` |
+| Watch timings | `make log` | `tail -f dist/timing.log` |
+| CPU and memory use | `make status` | `ps` for the running app |
+| Reset permissions (quits first) | `make reset-permissions` | `tccutil reset` for `ListenEvent`, `Accessibility` and `Microphone` |
+| Input Monitoring settings | `make settings` | `open` on that System Settings page |
+| Checks | `make check` | format check, clippy and all tests |
+
+## Phase 1: safe recordings (PR #14)
+
+- [x] **1. Focus change.** Run `sleep 8 && open -a Notes`, switch to TextEdit, hold Right ⌘ and keep talking until
+  Notes opens. Pass: mic indicator goes off, nothing typed in Notes, **Copy last dictation** pastes your words.
+- [x] **2. Return to the field.** Repeat with a long sentence and click back into TextEdit as soon as Notes opens.
+  Pass: nothing is inserted.
+- [x] **3. Limit.** Hold Right ⌘ and talk for over 2 minutes. Pass: at 2:00 the text is inserted, and releasing
+  does nothing.
+- [x] **4. Another key.** Click **Forget last dictation**, hold Right ⌘, speak, then press C while still holding.
+  Pass: nothing is inserted and **Copy last dictation** stays greyed out.
+- [x] **5. Microphone lost.** With a Bluetooth or USB mic, disconnect it mid-sentence. Pass: the words before the
+  disconnect appear.
+- [x] **6. Normal use.** Dictate into Notes.
+- [x] **6b.** Dictate into a browser.
+- [x] **6c.** Dictate into Slack.
+- [x] **7. Clipboard.** Copy the word `banana`, dictate into Slack, then press ⌘V. Pass: `banana` pastes.
+
+## Known issues (also on upstream `main`)
+
+- The app uses close to a full CPU core while running. Check with `make status`, and `make quit` when you finish.
+- The status text does not refresh after you grant a permission.
+
+## Results
+
+- Test 5: the words said before the disconnect were inserted, but only after releasing ⌘. The app did not stop by
+  itself, so it probably did not detect the disconnect.
+- Tests 6c and 7: web-based fields such as Slack need #16. Without it they never start listening, or the text is
+  not inserted.
