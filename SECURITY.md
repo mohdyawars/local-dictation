@@ -40,11 +40,19 @@ sensitive environments.
 
 ## Build and release security
 
-CI has read-only permissions and runs on pull requests without signing secrets.
-Dependencies are locked, RustSec audits run, action versions are pinned to commit
-SHAs, and dependency updates are proposed via Dependabot. Publish permission
-exists only in the release job, after tests and audit pass. Only the owner
-should create release tags on the protected main branch.
+PR build CI uses read-only repository permissions and never receives signing
+secrets. CodeQL gets only its required security-event upload permission.
+Dependencies are locked, RustSec audits and dependency review run, workflow
+files are linted, and action versions are pinned to commit SHAs. Dependabot
+proposes updates. Release Please uses job-scoped contents, PR and issue write
+permissions on protected main only to prepare release PRs; its GitHub release
+creation is disabled. GitHub Actions may create PRs, but this grants no
+branch/tag ruleset bypass and the workflow does not approve or merge PRs.
+The owner alone creates protected release tags after reviewing CI. Release
+builds do not restore PR caches. The release job verifies final DMGs, checksums,
+architecture and version, and attests build provenance; the separate publish
+job can write release assets only after builds and the audit pass. Developer ID
+signing and notarization are still needed for trusted macOS distribution.
 
 ## Platform-specific lockfile advisories
 

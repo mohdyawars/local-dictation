@@ -1,0 +1,49 @@
+name: Prepare release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-please-main
+  cancel-in-progress: false
+
+jobs:
+  release-pr:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for the owner to tag the currently prepared version
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/check-release-version.py)"
+          if git show-ref --verify --quiet "refs/tags/v$version"; then
+            tag_commit="$(git rev-list -n 1 "refs/tags/v$version")"
+            git merge-base --is-ancestor "$tag_commit" HEAD
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Version $version awaits its owner-created tag. No release PR will be generated yet." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Prepare version and changelog PR only
+        if: steps.gate.outputs.ready == 'true'
+        uses: release-please-oss/release-please-action@a02a34c4d625f9be7cb89156071d8567266a2445 # v4
+        with:
+          token: ${{ github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
