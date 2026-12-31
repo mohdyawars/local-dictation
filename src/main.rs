@@ -4,6 +4,8 @@ mod desktop;
 mod models;
 #[cfg(target_os = "macos")]
 mod platform;
+#[cfg(any(target_os = "macos", test))]
+mod recording;
 
 use anyhow::{Result, bail};
 use std::path::Path;

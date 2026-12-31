@@ -2,6 +2,7 @@ use crate::{
     audio::{self, microphone::Capture},
     models::{self, Catalog},
     platform::{self, EventTap, Focus, Shortcut, ShortcutEvent},
+    recording::{Recording, Released, StopReason},
 };
 use anyhow::{Result, ensure};
 use objc2::{rc::Retained, runtime::ProtocolObject};
@@ -24,6 +25,7 @@ use tray_icon::{
 };
 
 const HOLD: Duration = Duration::from_millis(160);
+const FOCUS_CHECK: Duration = Duration::from_millis(250);
 const MAX_CLIPBOARD: usize = 32 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
@@ -65,11 +67,48 @@ enum WorkResult {
 // Only a sequence number crosses threads; the actual AX target remains on the main thread.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FocusMarker(u64);
-enum Recording {
-    Idle,
-    Pending(Instant, Focus),
-    Active(Instant, Capture, Focus),
-    Cancelled,
+#[derive(Clone)]
+struct Worker {
+    catalog: Arc<Catalog>,
+    root: PathBuf,
+    sender: mpsc::Sender<WorkResult>,
+}
+/// Closes the microphone and transcribes on a worker thread. Returns the field to
+/// insert into, if any, and the status to show, or None if there is too little audio.
+fn stop_and_transcribe(
+    capture: Capture,
+    focus: Focus,
+    mut reason: StopReason,
+    marker: FocusMarker,
+    language: String,
+    worker: Worker,
+) -> Option<(Option<Focus>, &'static str)> {
+    let audio::microphone::Captured {
+        samples,
+        rate,
+        failed,
+    } = capture.stop();
+    if samples.len() <= rate as usize / 5 {
+        return None;
+    }
+    if failed {
+        reason = StopReason::DeviceFailed;
+    }
+    let focused = reason != StopReason::FocusChanged && focus.still_focused();
+    let status = match reason {
+        StopReason::Released if focused => "Transcribing locally…",
+        StopReason::Released | StopReason::FocusChanged => "Stopped, focus changed. Transcribing…",
+        StopReason::Limit => "Limit reached. Transcribing…",
+        StopReason::DeviceFailed => "Microphone disconnected. Transcribing what was captured…",
+    };
+    std::thread::spawn(move || {
+        let result =
+            worker
+                .catalog
+                .recognize(&worker.root, &language, &audio::resample(&samples, rate));
+        let _ = worker.sender.send(WorkResult::Transcript(result, marker));
+    });
+    Some((reason.delivery(focused).target(focus), status))
 }
 struct ClipboardRestore {
     previous: Vec<Retained<NSPasteboardItem>>,
@@ -217,7 +256,8 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
     let mut tap: Option<(EventTap, mpsc::Receiver<platform::KeyEvent>)> = None;
     let mut next_tap = Instant::now();
     let mut shortcut = Shortcut::default();
-    let mut recording = Recording::Idle;
+    let mut recording: Recording<Focus, Capture> = Recording::Idle;
+    let mut focus_checked = Instant::now();
     let mut working = false;
     let mut seq = 0_u64;
     let mut target: Option<(FocusMarker, Focus)> = None;
@@ -241,6 +281,11 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 settings.language
             )
         }
+    };
+    let worker = Worker {
+        catalog: catalog.clone(),
+        root: root.clone(),
+        sender: tx.clone(),
     };
     event_loop.run(move |event, _, flow| {
         *flow = ControlFlow::WaitUntil(Instant::now()+Duration::from_millis(20));
@@ -278,7 +323,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 if set_clipboard(&last) { status.set_text("Copied last dictation"); }
             } else if e.id == *clear.id() {
                 last.clear(); copy.set_enabled(false); clear.set_enabled(false);
-            } else if !working && matches!(recording, Recording::Idle|Recording::Cancelled) {
+            } else if !working && recording.is_idle() {
                 if e.id == *right.id() || e.id == *left.id() {
                     settings.left_command = e.id == *left.id();
                     left.set_checked(settings.left_command);
@@ -301,7 +346,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
             }
         }
         // Menu selection should not silently change during a recording or job.
-        let enabled = !working && matches!(recording, Recording::Idle|Recording::Cancelled);
+        let enabled = !working && recording.is_idle();
         setup.set_enabled(enabled); lang_menu.set_enabled(enabled); shortcut_menu.set_enabled(enabled);
         let selected = if settings.left_command { platform::LEFT } else { platform::RIGHT };
         let key_events: Vec<_> = tap.as_ref().map(|(_,r)| r.try_iter().collect()).unwrap_or_default();
@@ -319,31 +364,24 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                     }
                 }
                 ShortcutEvent::Cancel => {
-                    recording = Recording::Cancelled;
-                    if !working { status.set_text("Cancelled — keyboard shortcut"); }
+                    if recording.cancel() && !working { status.set_text("Cancelled — keyboard shortcut"); }
                 }
-                ShortcutEvent::Release => {
-                    let old = std::mem::replace(&mut recording, Recording::Idle);
-                    if let Recording::Active(_, capture, focus) = old {
-                        if focus.still_focused() {
-                            match capture.stop() {
-                                Ok((samples,rate)) if samples.len() > rate as usize/5 => {
-                                    working = true;
-                                    seq = seq.wrapping_add(1);
-                                    let marker = FocusMarker(seq);
-                                    target = Some((marker, focus));
-                                    status.set_text("Transcribing locally…");
-                                    let (c,p,lang,sender) = (catalog.clone(),root.clone(),settings.language.clone(),tx.clone());
-                                    std::thread::spawn(move || {
-                                        let result = c.recognize(&p,&lang,&audio::resample(&samples,rate));
-                                        let _ = sender.send(WorkResult::Transcript(result, marker));
-                                    });
-                                }
-                                _ => status.set_text("No audio captured — check microphone"),
+                ShortcutEvent::Release => match recording.release() {
+                    Released::Finish(capture, focus) => {
+                        seq = seq.wrapping_add(1);
+                        let marker = FocusMarker(seq);
+                        match stop_and_transcribe(capture, focus, StopReason::Released, marker, settings.language.clone(), worker.clone()) {
+                            Some((focus, text)) => {
+                                working = true;
+                                target = focus.map(|focus| (marker, focus));
+                                status.set_text(text);
                             }
-                        } else { status.set_text("Cancelled — target changed"); }
-                    } else if !working { status.set_text(idle_status(&settings,&catalog,&root)); }
-                }
+                            None => status.set_text("No audio captured — check microphone"),
+                        }
+                    }
+                    Released::Reset if !working => status.set_text(idle_status(&settings,&catalog,&root)),
+                    Released::Reset | Released::Ignore => {}
+                },
                 _ => {}
             }
         }
@@ -351,17 +389,39 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
             if let Recording::Pending(_,focus) = std::mem::replace(&mut recording, Recording::Cancelled) {
                 if focus.still_focused() {
                     match Capture::start() {
-                        Ok(capture) => { status.set_text("Listening… release Command to dictate"); recording = Recording::Active(Instant::now(),capture,focus); }
+                        Ok(capture) => {
+                            status.set_text("Listening… release Command to dictate");
+                            focus_checked = Instant::now();
+                            recording = Recording::Active(Instant::now(),capture,focus);
+                        }
                         Err(_) => status.set_text("Microphone unavailable — check permissions"),
                     }
                 } else { status.set_text("Cancelled — target changed"); }
             }
         }
-        if let Recording::Active(start,capture,focus) = &recording {
-            if start.elapsed() >= Duration::from_secs(audio::MAX_SECONDS as u64)
-                || capture.failed.load(std::sync::atomic::Ordering::Relaxed) || !focus.still_focused() {
-                recording = Recording::Cancelled;
-                status.set_text("Recording cancelled — limit, device or focus changed");
+        let early_stop = match &recording {
+            Recording::Active(start,capture,focus) => {
+                if capture.failed.load(std::sync::atomic::Ordering::Relaxed) { Some(StopReason::DeviceFailed) }
+                else if start.elapsed() >= Duration::from_secs(audio::MAX_SECONDS as u64) { Some(StopReason::Limit) }
+                else if focus_checked.elapsed() >= FOCUS_CHECK {
+                    focus_checked = Instant::now();
+                    (!focus.still_focused()).then_some(StopReason::FocusChanged)
+                } else { None }
+            }
+            _ => None,
+        };
+        if let Some(reason) = early_stop {
+            if let Recording::Active(_,capture,focus) = std::mem::replace(&mut recording, Recording::Stopped) {
+                seq = seq.wrapping_add(1);
+                let marker = FocusMarker(seq);
+                match stop_and_transcribe(capture, focus, reason, marker, settings.language.clone(), worker.clone()) {
+                    Some((focus, text)) => {
+                        working = true;
+                        target = focus.map(|focus| (marker, focus));
+                        status.set_text(text);
+                    }
+                    None => status.set_text("No audio captured — check microphone"),
+                }
             }
         }
         while let Ok(result) = rx.try_recv() {
@@ -379,7 +439,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                             if focus.insert(&last).is_ok() { status.set_text("Dictated"); }
                             else if let Ok(restore) = paste_with_restore(&focus,&last) { restoration = Some(restore); status.set_text("Dictated"); }
                             else { status.set_text("Could not insert — Copy last dictation"); }
-                        } else { status.set_text("Copy last dictation"); }
+                        } else { status.set_text("Use Copy last dictation"); }
                     }
                 }
                 WorkResult::Transcript(Err(_),_) => {

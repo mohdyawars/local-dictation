@@ -19,3 +19,6 @@
 .env
 .env.*
 .DS_Store
+
+# Local working notes
+/docs/tasks/
