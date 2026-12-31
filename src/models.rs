@@ -95,54 +95,6 @@ impl Catalog {
         }
         Ok(())
     }
-    pub fn recognize(&self, root: &Path, lang: &str, audio: &[f32]) -> Result<String> {
-        let pack = self.pack(lang)?;
-        if audio.is_empty() {
-            return Ok(String::new());
-        }
-        let asr = pack.asset.unpack(root)?;
-        let vad = self
-            .shared
-            .iter()
-            .find(|a| a.file == "silero_vad.onnx.gz")
-            .context("Missing VAD manifest")?
-            .unpack(root)?;
-        let para = self
-            .shared
-            .iter()
-            .find(|a| a.file == "tinypar.tpar.gz")
-            .context("Missing punctuation manifest")?
-            .unpack(root)?;
-        let mut models = tinyasr::Models::load(tinyasr::Files {
-            asr: &asr,
-            vad: &vad,
-        })
-        .map_err(anyhow::Error::msg)?;
-        models.set_para(Some(&para)).map_err(anyhow::Error::msg)?;
-        models.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-        let mut session = tinyasr::Transcription::new(&models, lang, tinyasr::DEFAULT_BEAM)
-            .map_err(anyhow::Error::msg)?;
-        let mut result = String::new();
-        for chunk in audio.chunks(80_000) {
-            session.push(chunk);
-            for words in session.by_ref() {
-                append_words(&mut result, words);
-            }
-        }
-        session.finish();
-        for words in session {
-            append_words(&mut result, words);
-        }
-        Ok(result.trim().to_owned())
-    }
-}
-fn append_words(out: &mut String, words: Vec<tinyasr::Word>) {
-    for word in words {
-        if !out.is_empty() && !word.join {
-            out.push(' ');
-        }
-        out.push_str(&word.text);
-    }
 }
 
 impl Asset {
@@ -207,7 +159,7 @@ impl Asset {
         temp.persist(root.join(&self.file))?;
         Ok(())
     }
-    fn unpack(&self, root: &Path) -> Result<Vec<u8>> {
+    pub fn unpack(&self, root: &Path) -> Result<Vec<u8>> {
         let bytes = self.verified(root)?;
         let mut decoded = Vec::new();
         GzDecoder::new(&bytes[..])

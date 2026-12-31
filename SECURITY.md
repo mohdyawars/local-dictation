@@ -35,6 +35,8 @@ sensitive environments.
   decompression-limit-exceeding files are rejected; completed downloads are
   moved atomically into the private local data directory. There are no
   downloaded scripts, plugins or executables.
+- Loaded models stay in memory for up to 5 idle minutes. Size and SHA-256 are
+  checked each time they are loaded from disk, not on each dictation.
 - Model parsing relies on the pinned vendored TinyASR engine. A model hash
   proves consistency with a reviewed catalog, not absence of vulnerabilities.
 - macOS microphone, accessibility and input-monitoring permissions require
