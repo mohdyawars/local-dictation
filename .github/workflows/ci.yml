@@ -45,7 +45,7 @@ jobs:
           SKIP_BUILD=1 ZIP_ONLY=1 scripts/package-macos.sh
           dist/'Local Dictation.app'/Contents/MacOS/local-dictation --version
           SKIP_BUILD=1 ZIP_ONLY=1 MACOS_TARGET=x86_64-apple-darwin scripts/package-macos.sh
-          lipo -verify_arch x86_64 dist/'Local Dictation.app'/Contents/MacOS/local-dictation
+          lipo 'dist/Local Dictation.app/Contents/MacOS/local-dictation' -verify_arch x86_64
 
   dependency-audit:
     name: dependency-audit

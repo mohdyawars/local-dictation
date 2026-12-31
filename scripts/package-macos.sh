@@ -26,7 +26,8 @@ if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
   fi
 fi
 # Fail rather than accidentally publish the native executable as the other architecture.
-lipo -verify_arch "$arch" "$binary"
+# Xcode lipo requires the input file before -verify_arch and its architecture list.
+lipo "$binary" -verify_arch "$arch"
 app="dist/Local Dictation.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/local-dictation"
