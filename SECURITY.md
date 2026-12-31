@@ -30,6 +30,12 @@ sensitive environments.
   while recording, the transcript is never inserted and is only offered through
   **Copy last dictation**. Focus is checked about every 250 ms, so audio from
   just after a focus change can be included.
+- Text for web content, including browser pages and Electron apps, is always
+  pasted, because such fields can accept direct insertion and ignore it. This
+  uses the clipboard as described above. To recognise web content, the app reads
+  the roles of the focused element and its parents, not their text.
+- If no focused field is found, the app asks the frontmost app to turn on its
+  accessibility support. That app may keep it on until it quits.
 - Model files are downloaded over HTTPS only from an embedded, versioned
   catalog. Includes exact sizes and SHA-256 checks. Invalid, oversized or
   decompression-limit-exceeding files are rejected; completed downloads are
