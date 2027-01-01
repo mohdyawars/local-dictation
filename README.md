@@ -144,8 +144,9 @@ fallback and accessibility permissions.
 | `src/desktop.rs` | Native menu, settings, permission flow and recording lifecycle |
 | `src/platform.rs` | macOS shortcut and accessibility FFI |
 | `src/recording.rs` | What happens to a recording when it stops |
+| `src/engine.rs` | Speech recognition and the in-memory model cache |
 | `src/audio.rs` | Microphone capture, WAV input, mono conversion, resampling |
-| `src/models.rs` | Model verification, installation and TinyASR inference |
+| `src/models.rs` | Model verification and installation |
 | `assets/models.json` | Fixed upstream model catalog |
 | `vendor/tinyasr/` | Pinned upstream Apache-2.0 Rust engine |
 | `scripts/package-macos.sh` | App bundle and DMG packaging |

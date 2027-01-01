@@ -1,6 +1,7 @@
 mod audio;
 #[cfg(target_os = "macos")]
 mod desktop;
+mod engine;
 mod models;
 #[cfg(target_os = "macos")]
 mod platform;
@@ -8,7 +9,7 @@ mod platform;
 mod recording;
 
 use anyhow::{Result, bail};
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let catalog = models::Catalog::load()?;
@@ -30,7 +31,8 @@ fn run() -> Result<()> {
         Some("transcribe") if (2..=3).contains(&args.len()) => {
             let pcm = audio::read_wav(Path::new(&args[1]))?;
             let lang = args.get(2).map_or("en", String::as_str);
-            println!("{}", catalog.recognize(&root, lang, &pcm)?);
+            let engine = engine::Engine::new(Arc::new(catalog), root);
+            println!("{}", engine.transcribe(lang, &pcm)?);
         }
         Some("--version" | "-V") => println!("Local Dictation {}", env!("CARGO_PKG_VERSION")),
         Some("--help" | "-h") => print_help(),

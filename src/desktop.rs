@@ -1,5 +1,6 @@
 use crate::{
     audio::{self, microphone::Capture},
+    engine::Engine,
     models::{self, Catalog},
     platform::{self, EventTap, Focus, Shortcut, ShortcutEvent},
     recording::{Recording, Released, StopReason},
@@ -69,8 +70,7 @@ enum WorkResult {
 struct FocusMarker(u64);
 #[derive(Clone)]
 struct Worker {
-    catalog: Arc<Catalog>,
-    root: PathBuf,
+    engine: Arc<Engine>,
     sender: mpsc::Sender<WorkResult>,
 }
 /// Closes the microphone and transcribes on a worker thread. Returns the field to
@@ -100,10 +100,9 @@ fn stop_and_transcribe(
         StopReason::DeviceFailed => "Microphone disconnected. Transcribing what was captured…",
     };
     std::thread::spawn(move || {
-        let result =
-            worker
-                .catalog
-                .recognize(&worker.root, &language, &audio::resample(&samples, rate));
+        let result = worker
+            .engine
+            .transcribe(&language, &audio::resample(&samples, rate));
         let _ = worker.sender.send(WorkResult::Transcript(result, marker));
     });
     Some((reason.delivery(focused).target(focus), status))
@@ -280,9 +279,9 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
             )
         }
     };
+    let engine = Arc::new(Engine::new(catalog.clone(), root.clone()));
     let worker = Worker {
-        catalog: catalog.clone(),
-        root: root.clone(),
+        engine: engine.clone(),
         sender: tx.clone(),
     };
     event_loop.run(move |event, _, flow| {
@@ -296,6 +295,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
             }
             status.set_text(idle_status(&settings,&catalog,&root));
         }
+        if !working && recording.is_idle() { engine.unload_idle(); }
         if let Some(old) = restoration.take() {
             if Instant::now() >= old.due { old.restore(); } else { restoration = Some(old); }
         }
@@ -335,8 +335,11 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                     settings.language = lang.clone();
                     for (code,item) in &lang_items { item.set_checked(code == lang); }
                     let _ = save_settings(&config_path, &settings);
+                    engine.select(lang);
                 }
                 if e.id == *setup.id() || selected.is_some() {
+                    // Installing may replace files, so read and check them again.
+                    engine.clear();
                     working = true; status.set_text(format!("Downloading / verifying {}…", settings.language));
                     let (c, p, lang, sender) = (catalog.clone(),root.clone(),settings.language.clone(),tx.clone());
                     std::thread::spawn(move || { let _ = sender.send(WorkResult::Download(c.install(&p,&lang,None))); });
@@ -388,6 +391,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 if focus.still_focused() {
                     match Capture::start() {
                         Ok(capture) => {
+                            engine.preload(&settings.language);
                             status.set_text("Listening… release Command to dictate");
                             focus_checked = Instant::now();
                             recording = Recording::Active(Instant::now(),capture,focus);
