@@ -19,12 +19,17 @@ sensitive environments.
 - The listen-only event tap receives modifier transitions and an "other key"
   cancellation signal; it does not retain ordinary key codes or text.
 - Microphone samples are kept in bounded process memory for at most 120 seconds;
-  the app does not save recordings/transcripts to disk.
+  the app does not save recordings/transcripts to disk. At the limit, on a focus
+  change or if the microphone fails, capture stops and the audio already recorded
+  is transcribed. Pressing another key discards it.
 - The most recent transcript is held in memory for manual recovery. A clipboard
   fallback temporarily copies it to the system pasteboard; clipboard managers
   and system features may observe it. Clipboard restoration is best effort.
 - Auto-insertion requires the original focused accessibility element and PID.
-  The app never activates a different application to paste.
+  The app never activates a different application to paste. If focus changes
+  while recording, the transcript is never inserted and is only offered through
+  **Copy last dictation**. Focus is checked about every 250 ms, so audio from
+  just after a focus change can be included.
 - Model files are downloaded over HTTPS only from an embedded, versioned
   catalog. Includes exact sizes and SHA-256 checks. Invalid, oversized or
   decompression-limit-exceeding files are rejected; completed downloads are

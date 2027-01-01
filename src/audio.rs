@@ -95,9 +95,15 @@ pub mod microphone {
     use anyhow::{Context, bail};
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use std::sync::{
-        Arc, Mutex,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     };
+
+    pub struct Captured {
+        pub samples: Vec<f32>,
+        pub rate: u32,
+        pub failed: bool,
+    }
 
     pub struct Capture {
         stream: cpal::Stream,
@@ -168,19 +174,16 @@ pub mod microphone {
                 failed,
             })
         }
-        pub fn stop(self) -> Result<(Vec<f32>, u32)> {
+        /// Closes the microphone. Audio captured before a device failure is kept.
+        pub fn stop(self) -> Captured {
             drop(self.stream);
-            ensure!(
-                !self.failed.load(Ordering::Relaxed),
-                "Microphone disconnected"
-            );
-            let data = std::mem::take(
-                &mut *self
-                    .samples
-                    .lock()
-                    .map_err(|_| anyhow::anyhow!("Audio buffer unavailable"))?,
-            );
-            Ok((data, self.rate))
+            Captured {
+                samples: std::mem::take(
+                    &mut *self.samples.lock().unwrap_or_else(PoisonError::into_inner),
+                ),
+                rate: self.rate,
+                failed: self.failed.load(Ordering::Relaxed),
+            }
         }
     }
 }

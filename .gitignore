@@ -19,5 +19,9 @@
 .env
 .env.*
 .DS_Store
+__pycache__/
+
+# Local working notes
+/docs/tasks/
 
 /crates/asr-adaptive/target/

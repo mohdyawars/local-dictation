@@ -42,8 +42,16 @@ utterances, domain terminology, and carefully measured error cases.
    Switch to the left Command key under **Hold to dictate** if preferred.
 
 Normal Command shortcuts are not suppressed; pressing another key cancels the
-current recording. Dictation is capped at 120 seconds. If focus changes or
-insertion is unavailable, use **Copy last dictation** and paste manually.
+current recording and discards it.
+
+- **Focus change:** recording stops at once. The text is never inserted, even if
+  you return to the field. Use **Copy last dictation** and paste manually.
+- **120-second limit:** recording stops and the text is inserted if the original
+  field still has focus.
+- **Microphone disconnects:** what was captured is transcribed, and inserted if
+  the original field still has focus.
+
+If insertion is unavailable, use **Copy last dictation**.
 Disable a conflicting dictation shortcut in other applications.
 
 **Signing status:** without the maintainer's Apple Developer ID certificate and
@@ -116,7 +124,7 @@ renewed if their signing identity changes.
 flowchart LR
   A[Hold selected Command key] --> B[Capture focused field]
   B --> C[CoreAudio: bounded in-memory PCM]
-  C --> D[Release Command]
+  C --> D[Release, limit, focus change or microphone loss]
   D --> E[Resample to 16 kHz mono]
   E --> F[TinyASR: local native inference]
   F --> G{Same focused field?}
@@ -135,6 +143,7 @@ fallback and accessibility permissions.
 | --- | --- |
 | `src/desktop.rs` | Native menu, settings, permission flow and recording lifecycle |
 | `src/platform.rs` | macOS shortcut and accessibility FFI |
+| `src/recording.rs` | What happens to a recording when it stops |
 | `src/audio.rs` | Microphone capture, WAV input, mono conversion, resampling |
 | `src/models.rs` | Model verification, installation and TinyASR inference |
 | `assets/models.json` | Fixed upstream model catalog |
