@@ -11,15 +11,26 @@ scratch="$(mktemp -d)"
 mountpoint="$scratch/mount"
 mkdir "$mountpoint" "$scratch/home"
 mounted=0
+attachment="$scratch/attachment.plist"
 cleanup() {
+  local status=$?
+  trap - EXIT
   if [[ "$mounted" == 1 ]]; then
-    hdiutil detach "$mountpoint" || hdiutil detach -force "$mountpoint"
+    if ! python3 scripts/detach-macos-dmg.py "$artifact" "$mountpoint" "$attachment"; then
+      echo "Failed to detach smoke-test image; retaining scratch directory for diagnosis: $scratch" >&2
+      exit 1
+    fi
   fi
   rm -rf "$scratch/home"
-  rmdir "$mountpoint" "$scratch"
+  rm -f "$attachment"
+  if [[ -d "$mountpoint" ]]; then
+    rmdir "$mountpoint"
+  fi
+  rmdir "$scratch"
+  exit "$status"
 }
 trap cleanup EXIT
-hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$artifact"
+hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" -plist "$artifact" > "$attachment"
 mounted=1
 app="$mountpoint/Local Dictation.app"
 binary="$app/Contents/MacOS/local-dictation"
