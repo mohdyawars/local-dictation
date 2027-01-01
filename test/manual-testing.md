@@ -95,7 +95,7 @@ Tested on 2027-01-01 on the same Mac, with a build that had this change and #20,
 - [x] **19. Nothing to insert.** Only "scratch that": nothing is inserted.
 - [x] **20. Bullets in a terminal.** The text arrives on one line.
 - [x] **21. Setting is remembered** after a restart, with the language and Command key.
-- [ ] **22. Turned off.** With the item off, "make new line" is typed as spoken.
+- [x] **22. Turned off.** With the item off, "make new line" is typed as spoken.
 
 ## Known issues (also on upstream `main`)
 

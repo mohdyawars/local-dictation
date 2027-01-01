@@ -28,7 +28,7 @@ With the item checked, run `make restart`.
 
 **Pass:** the item is still checked, and the language and ⌘ key are unchanged.
 
-## 22. Turned off — pending
+## 22. Turned off — passed
 
 Turn the item off and say "make new line".
 
