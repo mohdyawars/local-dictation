@@ -32,7 +32,7 @@ Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the ne
 
 **Pass:** the log adds a new `model load` line.
 
-## 11. Cancelled Command shortcut — pending
+## 11. Cancelled Command shortcut — passed
 
 1. Let the cache unload (or restart the app), then focus a text field.
 2. Use a normal shortcut with the configured Command key, without holding it for dictation.
@@ -41,7 +41,7 @@ Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the ne
 
 **Pass:** the normal shortcut did not load the models; the actual dictation did.
 
-## 12. Switch or reinstall during preload — pending
+## 12. Switch or reinstall during preload — passed
 
 1. Start a recording with a cold model, then cancel it.
 2. Immediately select a different language pack or choose to reinstall the pack.
