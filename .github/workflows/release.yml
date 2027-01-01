@@ -92,7 +92,7 @@ jobs:
           scripts/verify-macos-dmg.sh x86_64
           (cd dist && shasum -a 256 -c ./*.sha256)
       - name: Attest installer provenance
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
         with:
           subject-path: 'dist/*.dmg'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
