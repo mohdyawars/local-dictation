@@ -17,6 +17,16 @@ pub enum Delivery {
 }
 
 impl StopReason {
+    /// Update the reason after closing the microphone without losing a copy-only
+    /// focus-change decision.
+    pub fn after_capture(self, failed: bool) -> Self {
+        if failed && self != Self::FocusChanged {
+            Self::DeviceFailed
+        } else {
+            self
+        }
+    }
+
     /// `focused` says whether the original field has focus when the recording stops.
     pub fn delivery(self, focused: bool) -> Delivery {
         if self != Self::FocusChanged && focused {
@@ -95,6 +105,29 @@ mod tests {
         assert_eq!(StopReason::FocusChanged.delivery(false), Delivery::CopyOnly);
         // Returning to the field does not change that.
         assert_eq!(StopReason::FocusChanged.delivery(true), Delivery::CopyOnly);
+    }
+
+    #[test]
+    fn focus_change_survives_microphone_failure_during_stop() {
+        let reason = StopReason::FocusChanged.after_capture(true);
+        assert_eq!(reason, StopReason::FocusChanged);
+        assert_eq!(reason.delivery(true).target("original field"), None);
+    }
+
+    #[test]
+    fn microphone_failure_after_other_stop_reasons_is_reported() {
+        for reason in [
+            StopReason::Released,
+            StopReason::Limit,
+            StopReason::DeviceFailed,
+        ] {
+            assert_eq!(reason.after_capture(true), StopReason::DeviceFailed);
+            assert_eq!(reason.after_capture(false), reason);
+        }
+        assert_eq!(
+            StopReason::FocusChanged.after_capture(false),
+            StopReason::FocusChanged
+        );
     }
 
     #[test]

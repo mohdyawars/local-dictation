@@ -38,6 +38,8 @@ When you finish testing: `make quit`
 | CPU and memory use | `make status` | `ps` for the running app |
 | Reset permissions (quits first) | `make reset-permissions` | `tccutil reset` for `ListenEvent`, `Accessibility` and `Microphone` |
 | Input Monitoring settings | `make settings` | `open` on that System Settings page |
+| Setup toolchain | `make setup` | installs and pins the CI Rust toolchain, without changing Git hooks |
+| Optional pre-push hook | `make install-pre-push` | installs the checks hook only if no existing hook is present |
 | Checks | `make check` | format check, clippy and all tests |
 
 ## Phase 1: safe recordings (PR #14)

@@ -78,7 +78,7 @@ struct Worker {
 fn stop_and_transcribe(
     capture: Capture,
     focus: Focus,
-    mut reason: StopReason,
+    reason: StopReason,
     marker: FocusMarker,
     language: String,
     worker: Worker,
@@ -91,9 +91,7 @@ fn stop_and_transcribe(
     if samples.len() <= rate as usize / 5 {
         return None;
     }
-    if failed {
-        reason = StopReason::DeviceFailed;
-    }
+    let reason = reason.after_capture(failed);
     let focused = reason != StopReason::FocusChanged && focus.still_focused();
     let status = match reason {
         StopReason::Released if focused => "Transcribing locally…",

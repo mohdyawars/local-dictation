@@ -9,20 +9,28 @@ LOG := dist/timing.log
 PROCESS := [L]ocal Dictation.app/Contents/MacOS/local-dictation
 
 .DEFAULT_GOAL := help
-.PHONY: help setup check build install run quit restart log status reset-permissions settings
+.PHONY: help setup install-pre-push check build install run quit restart log status reset-permissions settings
 
 help: ## List the targets
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  make %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## Pin the CI toolchain and install the pre-push hook
+setup: ## Pin the CI toolchain
 	rustup toolchain install $(TOOLCHAIN) --profile minimal --component rustfmt,clippy
 	rustup override set $(TOOLCHAIN)
-	# Self-contained, so it also works on branches without this Makefile.
-	printf '%s\n' '#!/bin/sh' 'set -e' 'cargo fmt --check' \
-		'cargo clippy --locked --all-targets -- -D warnings' 'cargo test --locked' \
-		'if [ -d scripts/tests ]; then python3 -m unittest discover -s scripts/tests; fi' \
-		> .git/hooks/pre-push
-	chmod +x .git/hooks/pre-push
+
+install-pre-push: ## Opt in to the pre-push hook without replacing an existing one
+	@set -eu; \
+		hook=$$(git rev-parse --git-path hooks/pre-push); \
+		if [ -e "$$hook" ] || [ -L "$$hook" ]; then \
+			printf 'Existing hook preserved: %s\n' "$$hook"; \
+			exit 0; \
+		fi; \
+		mkdir -p "$$(dirname "$$hook")"; \
+		(set -C; printf '%s\n' '#!/bin/sh' 'set -e' 'cargo fmt --check' \
+			'cargo clippy --locked --all-targets -- -D warnings' 'cargo test --locked' \
+			'if [ -d scripts/tests ]; then python3 -m unittest discover -s scripts/tests; fi' \
+			> "$$hook"); \
+		chmod +x "$$hook"
 
 check: ## Format check, clippy and all tests
 	cargo fmt --check
