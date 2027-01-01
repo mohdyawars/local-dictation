@@ -12,6 +12,18 @@ browser server, cloud account, API key, or per-minute fee.
 > broader hands-on testing across applications and hardware. Do not rely on it
 > for critical workflows yet.
 
+## Experimental adaptive ASR library
+
+[asr-adaptive](crates/asr-adaptive/README.md) is an opt-in Rust crate for
+context vocabulary selection, explicit correction feedback, and reproducible
+baseline-versus-biased evaluation. It currently uses TinyASR as its first
+backend. It does **not** change the installed app's dictation behavior or
+claim measured recognition improvements yet. The crate has its own Cargo
+version and lockfile; desktop releases do not bump it.
+
+Contributions are welcome: especially consented, redistributable test
+utterances, domain terminology, and carefully measured error cases.
+
 ## Install (macOS 14+)
 
 1. Open [GitHub Releases](https://github.com/mohdyawars/local-dictation/releases).

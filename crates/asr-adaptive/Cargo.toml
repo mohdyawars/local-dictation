@@ -1,0 +1,30 @@
+[package]
+name = "asr-adaptive"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+description = "Local adaptive speech recognition vocabulary and evaluation"
+repository = "https://github.com/mohdyawars/local-dictation"
+publish = false
+
+[features]
+default = ["tinyasr-backend"]
+tinyasr-backend = ["dep:tinyasr", "dep:serde_json", "dep:hound", "dep:flate2", "dep:sha2"]
+
+[dependencies]
+tinyasr = { path = "../../vendor/tinyasr", optional = true }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+hound = { version = "3.5", optional = true }
+flate2 = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
+
+[[bin]]
+name = "asr-bench"
+path = "src/bench.rs"
+required-features = ["tinyasr-backend"]
+
+[workspace]
+resolver = "3"
