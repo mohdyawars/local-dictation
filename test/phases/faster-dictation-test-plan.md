@@ -1,6 +1,6 @@
 # Faster dictation test plan (phase 2, PR #15)
 
-Setup first: follow Steps 1 to 6 in [manual-testing.md](manual-testing.md#setup). Use invented sentences only.
+Setup first: follow Steps 1 to 6 in [manual-testing.md](../manual-testing.md#setup). Use invented sentences only.
 
 Keep `make log` running for all of these. The log holds durations only.
 
@@ -11,7 +11,7 @@ Keep `make log` running for all of these. The log holds durations only.
 
 **Pass:** the first may add `model load` and `recognition` lines. The second adds only a `recognition` line.
 
-## 9. Idle unload — repeat after preload fix
+## 9. Idle unload — passed (retested after preload fix)
 
 1. Dictate once.
 2. Open **Activity Monitor → Memory**, search `local-dictation` and note the figure.
@@ -24,7 +24,7 @@ Keep `make log` running for all of these. The log holds durations only.
 
 Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the next dictation reloaded the models.
 
-## 10. Pack switch — repeat after preload fix
+## 10. Pack switch — passed (retested after preload fix)
 
 1. In the app menu, under **Language**, choose `hi` (Hindi). It downloads about 30 MB.
 2. When the status says **Ready**, switch back to `en`.
@@ -32,7 +32,7 @@ Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the ne
 
 **Pass:** the log adds a new `model load` line.
 
-## 11. Cancelled Command shortcut — pending
+## 11. Cancelled Command shortcut — passed
 
 1. Let the cache unload (or restart the app), then focus a text field.
 2. Use a normal shortcut with the configured Command key, without holding it for dictation.
@@ -41,7 +41,7 @@ Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the ne
 
 **Pass:** the normal shortcut did not load the models; the actual dictation did.
 
-## 12. Switch or reinstall during preload — pending
+## 12. Switch or reinstall during preload — passed
 
 1. Start a recording with a cold model, then cancel it.
 2. Immediately select a different language pack or choose to reinstall the pack.

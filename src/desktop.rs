@@ -1,15 +1,17 @@
 use crate::{
     audio::{self, microphone::Capture},
     engine::Engine,
+    line_breaks,
     models::{self, Catalog},
     platform::{self, EventTap, Focus, Shortcut, ShortcutEvent},
+    postprocess,
     recording::{Recording, Released, StopReason},
+    settings::{Settings, read_settings, save_settings},
 };
 use anyhow::{Result, ensure};
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
 use objc2_foundation::{NSArray, NSString};
-use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
@@ -28,38 +30,6 @@ use tray_icon::{
 const HOLD: Duration = Duration::from_millis(160);
 const FOCUS_CHECK: Duration = Duration::from_millis(250);
 const MAX_CLIPBOARD: usize = 32 * 1024 * 1024;
-
-#[derive(Serialize, Deserialize)]
-struct Settings {
-    language: String,
-    left_command: bool,
-}
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            language: "en".into(),
-            left_command: false,
-        }
-    }
-}
-fn read_settings(path: &Path, catalog: &Catalog) -> Settings {
-    std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<Settings>(&b).ok())
-        .filter(|s| catalog.pack(&s.language).is_ok())
-        .unwrap_or_default()
-}
-fn save_settings(path: &Path, settings: &Settings) -> Result<()> {
-    use std::io::Write;
-    let mut f = tempfile::NamedTempFile::new_in(
-        path.parent()
-            .ok_or_else(|| anyhow::anyhow!("Missing settings directory"))?,
-    )?;
-    f.write_all(&serde_json::to_vec_pretty(settings)?)?;
-    f.as_file().sync_all()?;
-    f.persist(path)?;
-    Ok(())
-}
 
 enum WorkResult {
     Download(Result<()>),
@@ -228,6 +198,12 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
     let right = CheckMenuItem::new("Right Command (⌘)", true, !settings.left_command, None);
     let left = CheckMenuItem::new("Left Command (⌘)", true, settings.left_command, None);
     shortcut_menu.append_items(&[&right, &left])?;
+    let commands = CheckMenuItem::new(
+        "Spoken commands (English)",
+        true,
+        settings.spoken_commands,
+        None,
+    );
     let perms = Submenu::new("Permissions", true);
     let input = MenuItem::new("Request Input Monitoring", true, None);
     let access = MenuItem::new("Open Accessibility Settings", true, None);
@@ -242,6 +218,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
         &setup,
         &lang_menu,
         &shortcut_menu,
+        &commands,
         &perms,
         &PredefinedMenuItem::separator(),
         &copy,
@@ -321,6 +298,10 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 if set_clipboard(&last) { status.set_text("Copied last dictation"); }
             } else if e.id == *clear.id() {
                 last.clear(); copy.set_enabled(false); clear.set_enabled(false);
+            } else if e.id == *commands.id() {
+                // Safe at any time, and the menu has already flipped the check mark.
+                settings.spoken_commands = commands.is_checked();
+                if save_settings(&config_path,&settings).is_err() { status.set_text("Could not save spoken commands setting"); }
             } else if !working && recording.is_idle() {
                 if e.id == *right.id() || e.id == *left.id() {
                     settings.left_command = e.id == *left.id();
@@ -434,12 +415,17 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 WorkResult::Transcript(Ok(text), marker) => {
                     if text.trim().is_empty() { status.set_text("No speech detected"); target.take(); }
                     else {
+                        let text = if settings.spoken_commands && settings.language == "en" { postprocess::apply(&text) } else { text };
+                        if text.is_empty() { status.set_text("Nothing to insert"); target.take(); continue; }
                         last = text;
                         copy.set_enabled(true); clear.set_enabled(true);
                         if let Some((id,focus)) = target.take().filter(|(id,_)| *id == marker) {
                             let _ = id;
-                            if focus.insert(&last).is_ok() { status.set_text("Dictated"); }
-                            else if let Ok(restore) = paste_with_restore(&focus,&last) { restoration = Some(restore); status.set_text("Dictated"); }
+                            // Only what is inserted changes; Copy last dictation keeps the breaks.
+                            let text = line_breaks::for_app(focus.bundle_id().as_deref(), &last);
+                            if text.is_empty() { status.set_text("Nothing to insert"); }
+                            else if focus.insert(&text).is_ok() { status.set_text("Dictated"); }
+                            else if let Ok(restore) = paste_with_restore(&focus,&text) { restoration = Some(restore); status.set_text("Dictated"); }
                             else { status.set_text("Could not insert — Copy last dictation"); }
                         } else { status.set_text("Use Copy last dictation"); }
                     }

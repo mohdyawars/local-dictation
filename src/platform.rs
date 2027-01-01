@@ -1,6 +1,7 @@
 //! Small macOS FFI boundary. The event tap is listen-only; ordinary key values
 //! are discarded, and the app never intercepts or suppresses keyboard events.
 use anyhow::{Result, bail, ensure};
+use objc2_app_kit::NSRunningApplication;
 use std::{
     ffi::c_void,
     ptr::{NonNull, null_mut},
@@ -263,6 +264,12 @@ impl Focus {
             "No external target"
         );
         Ok(Self { element, pid })
+    }
+    /// The target app's bundle ID, if macOS can name it.
+    pub fn bundle_id(&self) -> Option<String> {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)?
+            .bundleIdentifier()
+            .map(|id| id.to_string())
     }
     pub fn still_focused(&self) -> bool {
         Self::capture().is_ok_and(|current| {
