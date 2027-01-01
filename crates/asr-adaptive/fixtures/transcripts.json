@@ -1,0 +1,7 @@
+{
+  "vocabulary": ["Celery"],
+  "cases": [
+    {"reference": "Restart the Celery worker.", "hypothesis": "Restart the salary worker."},
+    {"reference": "Check the salary report.", "hypothesis": "Check the Celery report."}
+  ]
+}
