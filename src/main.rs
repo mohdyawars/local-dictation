@@ -8,7 +8,11 @@ mod models;
 #[cfg(target_os = "macos")]
 mod platform;
 #[cfg(any(target_os = "macos", test))]
+mod postprocess;
+#[cfg(any(target_os = "macos", test))]
 mod recording;
+#[cfg(any(target_os = "macos", test))]
+mod settings;
 
 use anyhow::{Result, bail};
 use std::{path::Path, sync::Arc};

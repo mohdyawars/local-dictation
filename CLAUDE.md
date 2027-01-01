@@ -40,6 +40,8 @@ On Linux, only the command-line tool builds. The macOS modules are not compiled,
 | `src/engine.rs`      | Speech recognition and the in-memory model cache                             |
 | `src/line_breaks.rs` | Removes line breaks from text headed for a terminal                          |
 | `src/recording.rs`   | What happens to a recording when it stops                                    |
+| `src/postprocess.rs` | Spoken commands                                                              |
+| `src/settings.rs`    | Saved user choices                                                           |
 | `assets/models.json` | Pinned model list with sizes and hashes                                      |
 | `vendor/tinyasr/`    | Speech engine, an unmodified pinned copy                                     |
 
