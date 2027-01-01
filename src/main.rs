@@ -2,6 +2,8 @@ mod audio;
 #[cfg(target_os = "macos")]
 mod desktop;
 mod engine;
+#[cfg(any(target_os = "macos", test))]
+mod line_breaks;
 mod models;
 #[cfg(target_os = "macos")]
 mod platform;

@@ -38,6 +38,7 @@ On Linux, only the command-line tool builds. The macOS modules are not compiled,
 | `src/audio.rs`       | Microphone, WAV reading, resampling to 16 kHz mono                           |
 | `src/models.rs`      | Model download and verification                                              |
 | `src/engine.rs`      | Speech recognition and the in-memory model cache                             |
+| `src/line_breaks.rs` | Removes line breaks from text headed for a terminal                          |
 | `src/recording.rs`   | What happens to a recording when it stops                                    |
 | `assets/models.json` | Pinned model list with sizes and hashes                                      |
 | `vendor/tinyasr/`    | Speech engine, an unmodified pinned copy                                     |

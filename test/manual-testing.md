@@ -12,7 +12,7 @@ Run these from the repository folder. `make` lists all the commands. `make insta
 checked out, so switch to the branch you want to test first. To install an app already built in `dist/` without
 rebuilding it, use `make reset-permissions install-built run`.
 
-Step-by-step instructions for each test: [safe recordings](phases/safe-recordings-test-plan.md), [faster dictation](phases/faster-dictation-test-plan.md).
+Step-by-step instructions for each test: [safe recordings](phases/safe-recordings-test-plan.md), [faster dictation](phases/faster-dictation-test-plan.md), [line-break safety](phases/line-break-safety-test-plan.md).
 
 - [x] **Step 1.** `make reset-permissions install run` (clear old permissions, build, install, open with timing)
 - [x] **Step 2.** Enable Input Monitoring: in the app menu, **Permissions → Request Input Monitoring**, then switch
@@ -71,6 +71,18 @@ When you finish testing: `make quit`
   Pass: `model load` appears again.
 - [ ] **11. Cancelled Command shortcut.** Cold cache, ordinary Command shortcut. Pass: no `model load` until dictation starts.
 - [ ] **12. Switch or reinstall during preload.** Cancel a cold recording and change packs or reinstall. Pass: next dictation loads the selected verified model.
+
+## Phase 3a: line-break safety
+
+Tested on 2027-01-01 on the same Mac, with a build that had this change and #16.
+
+- [x] **13. Terminal.** Dictate more than 300 characters into Terminal. Pass: one line, nothing runs.
+- [x] **14. VS Code terminal.** The same in the VS Code built-in terminal.
+- [ ] **15. Cursor terminal.** The same in the Cursor built-in terminal, if Cursor is installed.
+  Not run: Cursor is not installed. It is on the terminal list, so it will probably work, but this is untested.
+- [x] **16. Ordinary apps.** Dictate more than 300 characters into TextEdit, Notes, Safari, Chrome and Slack.
+  Pass: paragraph breaks stay.
+- [x] **17. Copy keeps breaks.** After test 13, **Copy last dictation** and paste into TextEdit. Pass: breaks are there.
 
 ## Known issues (also on upstream `main`)
 

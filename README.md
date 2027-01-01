@@ -52,6 +52,8 @@ current recording and discards it.
   the original field still has focus.
 
 If insertion is unavailable, use **Copy last dictation**.
+In terminals, in editors with a built-in terminal (such as VS Code and Cursor)
+and in apps that cannot be identified, line breaks are replaced with spaces.
 Disable a conflicting dictation shortcut in other applications.
 
 **Signing status:** without the maintainer's Apple Developer ID certificate and
@@ -145,6 +147,7 @@ fallback and accessibility permissions.
 | `src/platform.rs` | macOS shortcut and accessibility FFI |
 | `src/recording.rs` | What happens to a recording when it stops |
 | `src/engine.rs` | Speech recognition and the in-memory model cache |
+| `src/line_breaks.rs` | Removes line breaks from text headed for a terminal |
 | `src/audio.rs` | Microphone capture, WAV input, mono conversion, resampling |
 | `src/models.rs` | Model verification and installation |
 | `assets/models.json` | Fixed upstream model catalog |
