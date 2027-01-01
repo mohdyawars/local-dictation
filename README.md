@@ -52,7 +52,7 @@ current recording and discards it.
   the original field still has focus.
 
 If insertion is unavailable, use **Copy last dictation**.
-In web pages and Electron apps the text is pasted, and your clipboard is then
+In browsers (including the address bar), web pages and Electron apps the text is pasted, and your clipboard is then
 restored. Just after opening such an app, the first press may only switch its
 accessibility support on; press again.
 Disable a conflicting dictation shortcut in other applications.

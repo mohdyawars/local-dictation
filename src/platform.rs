@@ -1,7 +1,7 @@
 //! Small macOS FFI boundary. The event tap is listen-only; ordinary key values
 //! are discarded, and the app never intercepts or suppresses keyboard events.
 use anyhow::{Result, bail, ensure};
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use std::{
     ffi::c_void,
     ptr::{NonNull, null_mut},
@@ -267,6 +267,12 @@ impl Focus {
         );
         Ok(Self { element, pid })
     }
+    /// The target app's bundle ID, if macOS can name it.
+    pub fn bundle_id(&self) -> Option<String> {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)?
+            .bundleIdentifier()
+            .map(|id| id.to_string())
+    }
     pub fn still_focused(&self) -> bool {
         Self::capture().is_ok_and(|current| {
             current.pid == self.pid
@@ -305,6 +311,11 @@ impl Focus {
         );
         // Web content can report success here and ignore the text, so it is pasted instead.
         ensure!(!self.in_web_content(), "Web content needs a paste");
+        // The same is true of a browser's own fields, such as the address bar.
+        ensure!(
+            !crate::browsers::is_browser(self.bundle_id().as_deref()),
+            "Browsers need a paste"
+        );
         let attr = cfstring("AXSelectedText")?;
         let value = cfstring(text)?;
         let mut settable = 0;
