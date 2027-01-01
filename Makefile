@@ -9,7 +9,7 @@ LOG := dist/timing.log
 PROCESS := [L]ocal Dictation.app/Contents/MacOS/local-dictation
 
 .DEFAULT_GOAL := help
-.PHONY: help setup install-pre-push check build install run quit restart log status reset-permissions settings
+.PHONY: help setup install-pre-push check build install install-built run quit restart log status reset-permissions settings
 
 help: ## List the targets
 	@awk -F':.*## ' '/^[a-z-]+:.*## / {printf "  make %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -41,7 +41,10 @@ check: ## Format check, clippy and all tests
 build: ## Build the app and DMG into dist/
 	./scripts/package-macos.sh
 
-install: build quit ## Build, quit any running copy and copy the app to /Applications
+install: build install-built ## Build, then install
+
+install-built: quit ## Install the app already in dist/ without rebuilding
+	@test -d "dist/$(APP)" || { echo 'No app in dist/. Run make build first.'; exit 1; }
 	rm -rf "$(INSTALLED)"
 	ditto "dist/$(APP)" "$(INSTALLED)"
 

@@ -30,6 +30,11 @@ sensitive environments.
   while recording, the transcript is never inserted and is only offered through
   **Copy last dictation**. Focus is checked about every 250 ms, so audio from
   just after a focus change can be included.
+- A line break can run a command in a terminal, so breaks are replaced with
+  spaces before inserting into terminals, editors with a built-in terminal and
+  apps that cannot be identified. The app reads the target's bundle ID for this.
+  Terminals inside a web browser cannot be detected and receive the breaks.
+  **Copy last dictation** keeps them; take care when pasting it into a terminal.
 - Model files are downloaded over HTTPS only from an embedded, versioned
   catalog. Includes exact sizes and SHA-256 checks. Invalid, oversized or
   decompression-limit-exceeding files are rejected; completed downloads are

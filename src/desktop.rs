@@ -1,6 +1,7 @@
 use crate::{
     audio::{self, microphone::Capture},
     engine::Engine,
+    line_breaks,
     models::{self, Catalog},
     platform::{self, EventTap, Focus, Shortcut, ShortcutEvent},
     recording::{Recording, Released, StopReason},
@@ -438,8 +439,10 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                         copy.set_enabled(true); clear.set_enabled(true);
                         if let Some((id,focus)) = target.take().filter(|(id,_)| *id == marker) {
                             let _ = id;
-                            if focus.insert(&last).is_ok() { status.set_text("Dictated"); }
-                            else if let Ok(restore) = paste_with_restore(&focus,&last) { restoration = Some(restore); status.set_text("Dictated"); }
+                            // Only what is inserted changes; Copy last dictation keeps the breaks.
+                            let text = line_breaks::for_app(focus.bundle_id().as_deref(), &last);
+                            if focus.insert(&text).is_ok() { status.set_text("Dictated"); }
+                            else if let Ok(restore) = paste_with_restore(&focus,&text) { restoration = Some(restore); status.set_text("Dictated"); }
                             else { status.set_text("Could not insert — Copy last dictation"); }
                         } else { status.set_text("Use Copy last dictation"); }
                     }
