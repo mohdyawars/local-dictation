@@ -1,6 +1,7 @@
 //! Small macOS FFI boundary. The event tap is listen-only; ordinary key values
 //! are discarded, and the app never intercepts or suppresses keyboard events.
 use anyhow::{Result, bail, ensure};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace};
 use std::{
     ffi::c_void,
     ptr::{NonNull, null_mut},
@@ -25,6 +26,7 @@ unsafe extern "C" {
     fn CFRunLoopRemoveSource(run_loop: Cf, source: Cf, mode: Cf);
     fn CFMachPortInvalidate(port: Cf);
     static kCFRunLoopCommonModes: Cf;
+    static kCFBooleanTrue: Cf;
 }
 type TapFn = extern "C" fn(Cf, u32, Cf, Cf) -> Cf;
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -50,6 +52,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
     fn AXUIElementCreateSystemWide() -> Cf;
+    fn AXUIElementCreateApplication(pid: i32) -> Cf;
     fn AXUIElementCopyAttributeValue(element: Cf, attr: Cf, value: *mut Cf) -> i32;
     fn AXUIElementSetAttributeValue(element: Cf, attr: Cf, value: Cf) -> i32;
     fn AXUIElementGetPid(element: Cf, pid: *mut i32) -> i32;
@@ -264,16 +267,54 @@ impl Focus {
         );
         Ok(Self { element, pid })
     }
+    /// The target app's bundle ID, if macOS can name it.
+    pub fn bundle_id(&self) -> Option<String> {
+        NSRunningApplication::runningApplicationWithProcessIdentifier(self.pid)?
+            .bundleIdentifier()
+            .map(|id| id.to_string())
+    }
     pub fn still_focused(&self) -> bool {
         Self::capture().is_ok_and(|current| {
             current.pid == self.pid
                 && unsafe { CFEqual(current.element.as_ptr(), self.element.as_ptr()) } != 0
         })
     }
+    fn in_web_content(&self) -> bool {
+        let Ok(web_area) = cfstring("AXWebArea") else {
+            return false;
+        };
+        let is_web_area = |element: &OwnedCf| {
+            attribute(element, "AXRole")
+                // SAFETY: both are valid CF objects.
+                .is_some_and(|role| unsafe { CFEqual(role.as_ptr(), web_area.as_ptr()) } != 0)
+        };
+        if is_web_area(&self.element) {
+            return true;
+        }
+        let mut parent = attribute(&self.element, "AXParent");
+        // Bounded, in case an app reports a cycle.
+        for _ in 0..64 {
+            let Some(element) = parent else {
+                break;
+            };
+            if is_web_area(&element) {
+                return true;
+            }
+            parent = attribute(&element, "AXParent");
+        }
+        false
+    }
     pub fn insert(&self, text: &str) -> Result<()> {
         ensure!(
             self.still_focused(),
             "Focus changed; use Copy last dictation"
+        );
+        // Web content can report success here and ignore the text, so it is pasted instead.
+        ensure!(!self.in_web_content(), "Web content needs a paste");
+        // The same is true of a browser's own fields, such as the address bar.
+        ensure!(
+            !crate::browsers::is_browser(self.bundle_id().as_deref()),
+            "Browsers need a paste"
         );
         let attr = cfstring("AXSelectedText")?;
         let value = cfstring(text)?;
@@ -290,6 +331,38 @@ impl Focus {
         }
         bail!("Target does not support direct accessibility insertion")
     }
+}
+
+/// Asks the frontmost app to expose its fields. Chromium and Electron apps do not
+/// until asked, and take a moment, so the next press is the one that works.
+pub fn request_app_accessibility() {
+    let Some(app) = NSWorkspace::sharedWorkspace().frontmostApplication() else {
+        return;
+    };
+    // SAFETY: creating an element for any process id is allowed; it is released by OwnedCf.
+    let element = OwnedCf::new(unsafe { AXUIElementCreateApplication(app.processIdentifier()) });
+    let Some(element) = element else {
+        return;
+    };
+    // Electron documents the first attribute and Chrome watches the second. Either may
+    // report an error even when it takes effect, so the results are ignored.
+    for name in ["AXManualAccessibility", "AXEnhancedUserInterface"] {
+        if let Ok(attr) = cfstring(name) {
+            unsafe {
+                AXUIElementSetAttributeValue(element.as_ptr(), attr.as_ptr(), kCFBooleanTrue)
+            };
+        }
+    }
+}
+
+fn attribute(element: &OwnedCf, name: &str) -> Option<OwnedCf> {
+    let attr = cfstring(name).ok()?;
+    let mut value = null_mut();
+    // SAFETY: a successful copy returns a retained value, released by OwnedCf.
+    let code =
+        unsafe { AXUIElementCopyAttributeValue(element.as_ptr(), attr.as_ptr(), &mut value) };
+    let value = OwnedCf::new(value);
+    (code == 0).then_some(value).flatten()
 }
 
 // A paste operation is scoped to the focused element. The desktop layer

@@ -1,4 +1,6 @@
 mod audio;
+#[cfg(any(target_os = "macos", test))]
+mod browsers;
 #[cfg(target_os = "macos")]
 mod desktop;
 mod engine;

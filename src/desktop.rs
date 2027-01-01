@@ -360,7 +360,10 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                     } else {
                         match Focus::capture() {
                             Ok(focus) => recording = Recording::Pending(Instant::now(), focus),
-                            Err(_) => { status.set_text("Focus a text field and enable Accessibility"); recording = Recording::Cancelled; }
+                            Err(_) => {
+                                if platform::accessibility_allowed() { platform::request_app_accessibility(); }
+                                status.set_text("Focus a text field and enable Accessibility"); recording = Recording::Cancelled;
+                            }
                         }
                     }
                 }
