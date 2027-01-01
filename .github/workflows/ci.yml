@@ -93,6 +93,7 @@ jobs:
         run: |
           "$(go env GOPATH)/bin/actionlint" -shellcheck= -pyflakes=
           for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -B scripts/test-dmg-cleanup.py
       - name: Verify version consistency
         run: python3 scripts/check-release-version.py
 
