@@ -1,6 +1,6 @@
 # Faster dictation test plan (phase 2, PR #15)
 
-Setup first: follow Steps 1 to 6 in [manual-testing.md](manual-testing.md#setup). Use invented sentences only.
+Setup first: follow Steps 1 to 6 in [manual-testing.md](../manual-testing.md#setup). Use invented sentences only.
 
 Keep `make log` running for all of these. The log holds durations only.
 

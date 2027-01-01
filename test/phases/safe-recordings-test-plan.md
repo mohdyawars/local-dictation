@@ -1,6 +1,6 @@
 # Safe recordings test plan (phase 1, PR #14)
 
-Setup first: follow Steps 1 to 6 in [manual-testing.md](manual-testing.md#setup). Use invented sentences only.
+Setup first: follow Steps 1 to 6 in [manual-testing.md](../manual-testing.md#setup). Use invented sentences only.
 
 ## 1. Focus change while recording — passed
 

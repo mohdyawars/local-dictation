@@ -9,9 +9,10 @@ Use invented sentences only. Do not paste transcripts of real speech into this f
 ## Setup
 
 Run these from the repository folder. `make` lists all the commands. `make install` builds whatever branch is
-checked out, so switch to the branch you want to test first.
+checked out, so switch to the branch you want to test first. To install an app already built in `dist/` without
+rebuilding it, use `make reset-permissions install-built run`.
 
-Step-by-step instructions for each test: [safe recordings](safe-recordings-test-plan.md), [faster dictation](faster-dictation-test-plan.md).
+Step-by-step instructions for each test: [safe recordings](phases/safe-recordings-test-plan.md), [faster dictation](phases/faster-dictation-test-plan.md).
 
 - [x] **Step 1.** `make reset-permissions install run` (clear old permissions, build, install, open with timing)
 - [x] **Step 2.** Enable Input Monitoring: in the app menu, **Permissions → Request Input Monitoring**, then switch
@@ -31,6 +32,7 @@ When you finish testing: `make quit`
 | --- | --- | --- |
 | Build | `make build` | `./scripts/package-macos.sh` |
 | Install (builds and quits first) | `make install` | `rm -rf "/Applications/Local Dictation.app"`, then `ditto "dist/Local Dictation.app" "/Applications/Local Dictation.app"` |
+| Install what is already in `dist/` (no build) | `make install-built` | quits the app, then the same `rm -rf` and `ditto` |
 | Open with timing | `make run` | `open -n --env LOCAL_DICTATION_TIMING=1 --stderr "$PWD/dist/timing.log" "/Applications/Local Dictation.app"` |
 | Quit | `make quit` | `pkill -f` on the app |
 | Quit and reopen | `make restart` | `make quit`, then `make run` |
