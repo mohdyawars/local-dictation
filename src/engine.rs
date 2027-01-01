@@ -54,8 +54,16 @@ impl Engine {
         let Ok(pack) = self.catalog.pack(language) else {
             return;
         };
-        let (engine, pack_file) = (self.clone(), pack.asset.file.clone());
-        std::thread::spawn(move || drop(engine.cache.get(&pack_file)));
+        let Some(request) = self.cache.reserve_preload(&pack.asset.file) else {
+            return;
+        };
+        let engine = self.clone();
+        if std::thread::Builder::new()
+            .spawn(move || engine.cache.run_preload(request))
+            .is_err()
+        {
+            self.cache.finish_preload();
+        }
     }
 
     /// Drops cached models that the language does not use.
@@ -136,10 +144,25 @@ struct ModelCache<M> {
 
 struct State<M> {
     loaded: Option<Loaded<M>>,
-    loading_key: Option<String>,
+    preload_pending: bool,
     jobs: usize,
-    /// Changes when a load in progress must not be kept.
+    /// Changes when a queued preload or a load in progress must not be kept.
     generation: u64,
+}
+
+/// Reserved before spawning a worker, so a delayed worker cannot adopt a newer generation.
+struct PreloadRequest {
+    key: String,
+    generation: u64,
+}
+
+/// Release the single preload slot even if a worker unwinds.
+struct PreloadCompletion<'a, M>(&'a ModelCache<M>);
+
+impl<M> Drop for PreloadCompletion<'_, M> {
+    fn drop(&mut self) {
+        self.0.finish_preload();
+    }
 }
 
 struct Loaded<M> {
@@ -151,7 +174,6 @@ struct Loaded<M> {
 /// A model in use. The cache is not unloaded while any lease exists.
 struct Lease<'a, M> {
     cache: &'a ModelCache<M>,
-    key: String,
     model: Arc<M>,
 }
 
@@ -167,7 +189,11 @@ impl<M> Drop for Lease<'_, M> {
         let now = (self.cache.clock)();
         let mut state = self.cache.state();
         state.jobs -= 1;
-        if let Some(loaded) = state.loaded.as_mut().filter(|l| l.key == self.key) {
+        if let Some(loaded) = state
+            .loaded
+            .as_mut()
+            .filter(|l| Arc::ptr_eq(&l.model, &self.model))
+        {
             loaded.last_used = now;
         }
     }
@@ -184,7 +210,7 @@ impl<M> ModelCache<M> {
             loading: Mutex::new(()),
             state: Mutex::new(State {
                 loaded: None,
-                loading_key: None,
+                preload_pending: false,
                 jobs: 0,
                 generation: 0,
             }),
@@ -195,13 +221,9 @@ impl<M> ModelCache<M> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn lease(&self, state: &mut State<M>, key: &str, model: Arc<M>) -> Lease<'_, M> {
+    fn lease(&self, state: &mut State<M>, model: Arc<M>) -> Lease<'_, M> {
         state.jobs += 1;
-        Lease {
-            cache: self,
-            key: key.to_owned(),
-            model,
-        }
+        Lease { cache: self, model }
     }
 
     fn cached(&self, key: &str) -> Option<Lease<'_, M>> {
@@ -212,7 +234,7 @@ impl<M> ModelCache<M> {
             .filter(|l| l.key == key)?
             .model
             .clone();
-        Some(self.lease(&mut state, key, model))
+        Some(self.lease(&mut state, model))
     }
 
     fn get(&self, key: &str) -> Result<Lease<'_, M>> {
@@ -224,18 +246,55 @@ impl<M> ModelCache<M> {
         if let Some(lease) = self.cached(key) {
             return Ok(lease);
         }
+        let model = self
+            .load_model(key, None)?
+            .context("Model load was skipped")?;
+        Ok(self.lease(&mut self.state(), model))
+    }
+
+    /// Called on the requesting thread: no work is queued on a warm cache or
+    /// while another preload is pending, and the generation belongs to this request.
+    fn reserve_preload(&self, key: &str) -> Option<PreloadRequest> {
+        let mut state = self.state();
+        if state.preload_pending || state.loaded.as_ref().is_some_and(|l| l.key == key) {
+            return None;
+        }
+        state.preload_pending = true;
+        Some(PreloadRequest {
+            key: key.to_owned(),
+            generation: state.generation,
+        })
+    }
+
+    fn finish_preload(&self) {
+        self.state().preload_pending = false;
+    }
+
+    fn run_preload(&self, request: PreloadRequest) {
+        let _completion = PreloadCompletion(self);
+        let _loading = self.loading.lock().unwrap_or_else(PoisonError::into_inner);
+        // Actual recognition reports failures. Preloading never takes a lease,
+        // so a warm/cancelled request cannot extend the last recognition's idle time.
+        let _ = self.load_model(&request.key, Some(request.generation));
+    }
+
+    /// Requires the loading mutex. A speculative request is skipped if it is
+    /// outdated or recognition has already loaded the requested pack.
+    fn load_model(&self, key: &str, expected_generation: Option<u64>) -> Result<Option<Arc<M>>> {
         let generation = {
             let mut state = self.state();
-            // Free the old model before loading, to keep only one in memory.
+            if expected_generation.is_some_and(|expected| {
+                state.generation != expected || state.loaded.as_ref().is_some_and(|l| l.key == key)
+            }) {
+                return Ok(None);
+            }
+            // Free the cached model before loading, while any active leases retain theirs.
             state.loaded = None;
-            state.loading_key = Some(key.to_owned());
             state.generation
         };
-        let result = (self.loader)(key);
+        let model = Arc::new((self.loader)(key)?);
         let now = (self.clock)();
         let mut state = self.state();
-        state.loading_key = None;
-        let model = Arc::new(result?);
         if state.generation == generation {
             state.loaded = Some(Loaded {
                 key: key.to_owned(),
@@ -243,7 +302,7 @@ impl<M> ModelCache<M> {
                 last_used: now,
             });
         }
-        Ok(self.lease(&mut state, key, model))
+        Ok(Some(model))
     }
 
     fn retain(&self, key: &str) {
@@ -251,15 +310,14 @@ impl<M> ModelCache<M> {
         if state.loaded.as_ref().is_some_and(|l| l.key != key) {
             state.loaded = None;
         }
-        if state.loading_key.as_deref().is_some_and(|k| k != key) {
-            state.generation += 1;
-        }
+        // Also invalidate queued preloads that haven't acquired the loading lock.
+        state.generation = state.generation.wrapping_add(1);
     }
 
     fn clear(&self) {
         let mut state = self.state();
         state.loaded = None;
-        state.generation += 1;
+        state.generation = state.generation.wrapping_add(1);
     }
 
     fn unload_idle(&self, limit: Duration) {
@@ -411,6 +469,113 @@ mod tests {
             f.cache.clear();
             finish.send(()).unwrap();
         });
+        assert!(f.cache.state().loaded.is_none());
+    }
+
+    #[test]
+    fn delayed_preload_cannot_replace_new_selected_pack() {
+        let f = Fixture::working();
+        let pending = f.cache.reserve_preload("old").unwrap();
+        f.cache.retain("new");
+        f.use_model("new");
+        // The original worker starts only after the new selection has loaded.
+        f.cache.run_preload(pending);
+        assert_eq!(f.loads(), 1);
+        assert_eq!(f.cache.state().loaded.as_ref().unwrap().key, "new");
+    }
+
+    #[test]
+    fn delayed_preload_cannot_refill_cache_after_reinstall() {
+        let f = Fixture::working();
+        let pending = f.cache.reserve_preload("a").unwrap();
+        f.cache.clear();
+        f.cache.run_preload(pending);
+        assert_eq!(f.loads(), 0);
+        assert!(f.cache.state().loaded.is_none());
+        f.use_model("a");
+        assert_eq!(f.loads(), 1);
+    }
+
+    #[test]
+    fn only_one_preload_is_reserved_and_recognition_reuses_it() {
+        let f = Fixture::working();
+        let pending = f.cache.reserve_preload("a").unwrap();
+        assert!(f.cache.reserve_preload("a").is_none());
+        assert!(f.cache.reserve_preload("b").is_none());
+        f.cache.run_preload(pending);
+        f.use_model("a");
+        assert_eq!(f.loads(), 1);
+        assert!(!f.cache.state().preload_pending);
+    }
+
+    #[test]
+    fn warm_preload_does_not_extend_idle_time() {
+        let f = Fixture::working();
+        f.use_model("a");
+        f.wait(299);
+        assert!(f.cache.reserve_preload("a").is_none());
+        f.wait(1);
+        f.cache.unload_idle(IDLE_LIMIT);
+        assert!(f.cache.state().loaded.is_none());
+    }
+
+    #[test]
+    fn preload_does_not_reload_or_refresh_if_recognition_wins_race() {
+        let f = Fixture::working();
+        let pending = f.cache.reserve_preload("a").unwrap();
+        f.use_model("a");
+        f.wait(299);
+        f.cache.run_preload(pending);
+        assert_eq!(f.loads(), 1);
+        f.wait(1);
+        f.cache.unload_idle(IDLE_LIMIT);
+        assert!(f.cache.state().loaded.is_none());
+    }
+
+    #[test]
+    fn failed_preload_releases_slot_and_recognition_can_retry() {
+        let f = Fixture::new(|_, load| {
+            anyhow::ensure!(load > 1, "damaged file");
+            Ok(())
+        });
+        f.cache.run_preload(f.cache.reserve_preload("a").unwrap());
+        assert!(f.cache.state().loaded.is_none());
+        assert!(!f.cache.state().preload_pending);
+        f.use_model("a");
+        assert_eq!(f.loads(), 2);
+    }
+
+    #[test]
+    fn running_preload_is_discarded_on_reinstall() {
+        let (started, wait_started) = std::sync::mpsc::channel();
+        let (finish, wait_finish) = std::sync::mpsc::channel();
+        let wait_finish = Mutex::new(wait_finish);
+        let f = Fixture::new(move |_, _| {
+            started.send(()).unwrap();
+            wait_finish.lock().unwrap().recv().unwrap();
+            Ok(())
+        });
+        let pending = f.cache.reserve_preload("a").unwrap();
+        let cache = &f.cache;
+        std::thread::scope(|scope| {
+            scope.spawn(move || cache.run_preload(pending));
+            wait_started.recv().unwrap();
+            cache.clear();
+            finish.send(()).unwrap();
+        });
+        assert!(f.cache.state().loaded.is_none());
+        assert!(!f.cache.state().preload_pending);
+    }
+
+    #[test]
+    fn lease_from_replaced_model_does_not_refresh_new_model() {
+        let f = Fixture::working();
+        let old = f.cache.get("a").unwrap();
+        f.cache.clear();
+        f.use_model("a");
+        f.wait(300);
+        drop(old);
+        f.cache.unload_idle(IDLE_LIMIT);
         assert!(f.cache.state().loaded.is_none());
     }
 }

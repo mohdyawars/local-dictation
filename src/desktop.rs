@@ -295,7 +295,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
             }
             status.set_text(idle_status(&settings,&catalog,&root));
         }
-        engine.unload_idle();
+        if !working && recording.is_idle() { engine.unload_idle(); }
         if let Some(old) = restoration.take() {
             if Instant::now() >= old.due { old.restore(); } else { restoration = Some(old); }
         }
@@ -359,10 +359,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                         recording = Recording::Cancelled;
                     } else {
                         match Focus::capture() {
-                            Ok(focus) => {
-                                engine.preload(&settings.language);
-                                recording = Recording::Pending(Instant::now(), focus);
-                            }
+                            Ok(focus) => recording = Recording::Pending(Instant::now(), focus),
                             Err(_) => { status.set_text("Focus a text field and enable Accessibility"); recording = Recording::Cancelled; }
                         }
                     }
@@ -394,6 +391,7 @@ pub fn run(catalog: Catalog, root: PathBuf) -> Result<()> {
                 if focus.still_focused() {
                     match Capture::start() {
                         Ok(capture) => {
+                            engine.preload(&settings.language);
                             status.set_text("Listening… release Command to dictate");
                             focus_checked = Instant::now();
                             recording = Recording::Active(Instant::now(),capture,focus);
