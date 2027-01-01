@@ -65,12 +65,15 @@ When you finish testing: `make quit`
 
 - [x] **8. Warm model.** Dictate twice within a minute. Pass: the second adds a `recognition` line and no
   `model load`.
-- [ ] **9. Idle unload (retest).** Note memory in Activity Monitor, use normal Command shortcuts but do not dictate for 6 minutes.
+- [x] **9. Idle unload (retest).** Note memory in Activity Monitor, use normal Command shortcuts but do not dictate for 6 minutes.
   Pass: memory drops, and the next dictation logs `model load` again.
-- [ ] **10. Pack switch (retest).** Pick a language on another pack, wait for the download, switch back to `en` and dictate.
+- [x] **10. Pack switch (retest).** Pick a language on another pack, wait for the download, switch back to `en` and dictate.
   Pass: `model load` appears again.
 - [ ] **11. Cancelled Command shortcut.** Cold cache, ordinary Command shortcut. Pass: no `model load` until dictation starts.
 - [ ] **12. Switch or reinstall during preload.** Cancel a cold recording and change packs or reinstall. Pass: next dictation loads the selected verified model.
+
+Web fields were retested on 2027-01-01 with the rebased #16 and passed: WhatsApp Web, Slack in the browser and Claude
+desktop.
 
 ## Phase 3a: line-break safety
 

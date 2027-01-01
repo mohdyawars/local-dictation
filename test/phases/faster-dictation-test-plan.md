@@ -11,7 +11,7 @@ Keep `make log` running for all of these. The log holds durations only.
 
 **Pass:** the first may add `model load` and `recognition` lines. The second adds only a `recognition` line.
 
-## 9. Idle unload — repeat after preload fix
+## 9. Idle unload — passed (retested after preload fix)
 
 1. Dictate once.
 2. Open **Activity Monitor → Memory**, search `local-dictation` and note the figure.
@@ -24,7 +24,7 @@ Keep `make log` running for all of these. The log holds durations only.
 
 Measured with `footprint`: 12 MB after about 12 idle minutes, 65 MB after the next dictation reloaded the models.
 
-## 10. Pack switch — repeat after preload fix
+## 10. Pack switch — passed (retested after preload fix)
 
 1. In the app menu, under **Language**, choose `hi` (Hindi). It downloads about 30 MB.
 2. When the status says **Ready**, switch back to `en`.
